@@ -88,7 +88,7 @@
                 <section class="{{ $card }}" data-dashboard-decisions>
                     <div class="{{ $cardHead }}">
                         <h2 class="{{ $h2 }}"><flux:icon name="hand-raised" variant="mini" class="text-sky-500" /> {{ __('Do mojej decyzji') }}</h2>
-                        <a href="{{ route('workflows.index') }}" wire:navigate class="{{ $more }}">{{ __('Obiegi') }} <flux:icon name="arrow-right" variant="micro" /></a>
+                        <a href="{{ route('workflows.index') }}" wire:navigate class="{{ $more }}">{{ __('Wnioski') }} <flux:icon name="arrow-right" variant="micro" /></a>
                     </div>
                     <div class="-mx-2 space-y-0.5">
                         @forelse ($this->decisions as $r)

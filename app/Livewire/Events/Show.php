@@ -3,11 +3,14 @@
 namespace App\Livewire\Events;
 
 use App\Enums\AudienceTargetType;
+use App\Enums\Feature;
 use App\Enums\Role;
 use App\Models\Announcement;
 use App\Models\Event;
+use App\Models\Flow;
 use App\Models\Group;
 use App\Models\User;
+use App\Support\Features;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -35,8 +38,14 @@ class Show extends Component
                 ->orWhereIn('id', $user->announcements()->select('announcements.id')))
             ->latest('published_at')->limit(10)->get();
 
+        $flowsOn = app(Features::class)->enabled(Feature::Flows);
+        $flows = $flowsOn ? Flow::query()->where('event_id', $event->id)->visibleTo($user, $event->school_id)
+            ->with('steps')->latest()->get() : collect();
+
         return view('livewire.events.show', [
             'event' => $event,
+            'flows' => $flows,
+            'canPlan' => $flowsOn && ($user->can('update', $event) || $event->organizers->contains('id', $user->id)),
             'audienceLabels' => $this->audienceLabels($event),
             'announcements' => $announcements,
         ])->title($event->title);

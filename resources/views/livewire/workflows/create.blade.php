@@ -5,7 +5,7 @@
             @if ($t)
                 <flux:button wire:click="back" variant="ghost" icon="arrow-left">{{ __('Inny szablon') }}</flux:button>
             @else
-                <flux:button :href="route('workflows.index')" wire:navigate variant="ghost" icon="arrow-left">{{ __('Obiegi') }}</flux:button>
+                <flux:button :href="route('workflows.index')" wire:navigate variant="ghost" icon="arrow-left">{{ __('Wnioski') }}</flux:button>
             @endif
         </x-slot:actions>
     </x-ui.page-header>

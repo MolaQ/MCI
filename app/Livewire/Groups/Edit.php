@@ -4,6 +4,7 @@ namespace App\Livewire\Groups;
 
 use App\Domain\Media\Actions\ReplaceImage;
 use App\Enums\Feature;
+use App\Enums\GroupRole;
 use App\Enums\MembershipMode;
 use App\Enums\TaxonomyKind;
 use App\Livewire\Concerns\WithImageUploads;
@@ -14,7 +15,9 @@ use App\Support\Features;
 use App\Support\Taxonomy;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 class Edit extends Component
@@ -37,6 +40,10 @@ class Edit extends Component
 
     public ?int $parent_id = null;
 
+    /** A new private group (`?prywatna=1`): anyone may start one and leads it. */
+    #[Url(as: 'prywatna')]
+    public bool $private = false;
+
     public function mount(?Group $group = null): void
     {
         if ($group?->exists) {
@@ -48,6 +55,11 @@ class Edit extends Component
             $this->color = (string) $group->color;
             $this->membership_mode = $group->membership_mode->value;
             $this->parent_id = $group->parent_id;
+            $this->private = (bool) $group->is_private;
+        } elseif ($this->private) {
+            $this->authorize('createPrivate', Group::class);
+            $keys = $this->typeOptions()->pluck('key');
+            $this->type = $keys->contains('custom') ? 'custom' : (string) $keys->last();
         } else {
             $this->authorize('create', Group::class);
             $keys = $this->typeOptions()->pluck('key');
@@ -103,8 +115,13 @@ class Edit extends Component
 
     public function save()
     {
-        $this->authorize($this->group ? 'update' : 'create', $this->group ?? Group::class);
+        $this->authorize($this->group ? 'update' : ($this->private ? 'createPrivate' : 'create'), $this->group ?? Group::class);
         $data = $this->validate();
+        if ($this->private) {
+            // A private group stands alone and only its leaders add people.
+            $data['parent_id'] = null;
+            $data['membership_mode'] = MembershipMode::Managed->value;
+        }
         unset($data['logoUpload']);
         $data['color'] = $data['color'] ?: null;
         $data['description'] = $data['description'] ?: null;
@@ -112,15 +129,27 @@ class Edit extends Component
         if ($this->group) {
             // Leaders may edit the description/colour of their group, but not
             // its type, hierarchy or how people join it.
-            if (! Auth::user()->can('create', Group::class)) {
+            if (! Auth::user()->can('create', Group::class) || $this->group->is_private) {
                 $data = array_intersect_key($data, array_flip(['name', 'description', 'color']));
             }
             $this->group->update($data);
-            Audit::log('group.updated', $this->group, ['changed' => array_keys($this->group->getChanges())]);
+            if (! $this->group->is_private) {
+                Audit::log('group.updated', $this->group, ['changed' => array_keys($this->group->getChanges())]);
+            }
             $group = $this->group;
         } else {
-            $group = Group::query()->create($data + ['created_by' => Auth::id()]);
-            Audit::log('group.created', $group, ['name' => $group->name]);
+            $group = DB::transaction(function () use ($data) {
+                $group = Group::query()->create($data + ['created_by' => Auth::id(), 'is_private' => $this->private]);
+                if ($this->private) {
+                    $group->members()->attach(Auth::id(), ['role' => GroupRole::Leader->value]);
+                }
+
+                return $group;
+            });
+            // A private group leaves no trace in the school journal.
+            if (! $group->is_private) {
+                Audit::log('group.created', $group, ['name' => $group->name]);
+            }
         }
 
         if ($this->logoUpload && app(Features::class)->enabled(Feature::GroupLogos)) {
@@ -148,7 +177,9 @@ class Edit extends Component
     {
         $this->authorize('delete', $this->group);
 
-        Audit::log('group.deleted', $this->group, ['name' => $this->group->name]);
+        if (! $this->group->is_private) {
+            Audit::log('group.deleted', $this->group, ['name' => $this->group->name]);
+        }
         $this->group->members()->detach();
         $this->group->delete();
 
@@ -159,7 +190,7 @@ class Edit extends Component
 
     public function render()
     {
-        $canChangeStructure = Auth::user()->can('create', Group::class);
+        $canChangeStructure = Auth::user()->can('create', Group::class) && ! $this->private;
 
         return view('livewire.groups.edit', [
             'types' => $this->typeOptions(),
@@ -169,6 +200,7 @@ class Edit extends Component
                 ? Group::query()->inCurrentSchool()->when($this->group, fn ($q) => $q->whereKeyNot($this->group->id))->orderBy('name')->get(['id', 'name'])
                 : Group::query()->whereKey($this->group?->parent_id)->get(['id', 'name']),
             'canChangeStructure' => $canChangeStructure,
-        ])->title($this->group ? $this->group->name : __('Nowa grupa'));
+            'private' => $this->private,
+        ])->title($this->group ? $this->group->name : ($this->private ? __('Nowa grupa prywatna') : __('Nowa grupa')));
     }
 }

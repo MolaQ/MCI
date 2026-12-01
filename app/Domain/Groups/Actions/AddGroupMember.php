@@ -20,7 +20,10 @@ class AddGroupMember
         $group->members()->attach($user->id, ['role' => $role->value, 'joined_via' => $joinedVia]);
         $user->flushLeadershipCache();
 
-        Audit::log('group.member_added', $group, ['user_id' => $user->id, 'role' => $role->value]);
+        // Private groups leave no trace in the school journal.
+        if (! $group->is_private) {
+            Audit::log('group.member_added', $group, ['user_id' => $user->id, 'role' => $role->value]);
+        }
     }
 
     public function changeRole(Group $group, User $user, GroupRole $role): void
@@ -28,7 +31,7 @@ class AddGroupMember
         $updated = $group->members()->updateExistingPivot($user->id, ['role' => $role->value]);
         $user->flushLeadershipCache();
 
-        if ($updated) {
+        if ($updated && ! $group->is_private) {
             Audit::log('group.member_role_changed', $group, ['user_id' => $user->id, 'role' => $role->value]);
         }
     }
@@ -37,7 +40,9 @@ class AddGroupMember
     {
         if ($group->members()->detach($user->id)) {
             $user->flushLeadershipCache();
-            Audit::log('group.member_removed', $group, ['user_id' => $user->id]);
+            if (! $group->is_private) {
+                Audit::log('group.member_removed', $group, ['user_id' => $user->id]);
+            }
         }
     }
 }

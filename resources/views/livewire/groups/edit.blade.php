@@ -1,16 +1,23 @@
 <div class="space-y-6">
-    <x-ui.page-header :title="$group ? __('Edycja: :name', ['name' => $group->name]) : __('Nowa grupa')">
+    <x-ui.page-header :title="$group ? __('Edycja: :name', ['name' => $group->name]) : ($private ? __('Nowa grupa prywatna') : __('Nowa grupa'))">
         <x-slot:actions>
             <flux:button variant="ghost" icon="arrow-left" :href="$group ? route('groups.show', $group) : route('groups.index')" wire:navigate>{{ __('Wróć') }}</flux:button>
         </x-slot:actions>
     </x-ui.page-header>
 
     <form wire:submit="save" class="max-w-2xl space-y-6">
+        @if ($private)
+            <flux:callout icon="lock-closed" color="violet" data-private-note>
+                <flux:callout.heading>{{ __('Grupa prywatna') }}</flux:callout.heading>
+                <flux:callout.text>{{ __('Widzą ją tylko jej członkowie: dyrekcja i administracja nie widzą nawet, że istnieje. Ty prowadzisz grupę i dodajesz do niej osoby. Zadania przypisane do grupy widzą tylko jej członkowie.') }}</flux:callout.text>
+            </flux:callout>
+        @endif
         <flux:card class="space-y-5">
             <flux:input wire:model="name" :label="__('Nazwa')" required />
             <flux:textarea wire:model="description" :label="__('Opis')" rows="3" />
 
             <div class="grid gap-4 sm:grid-cols-2">
+                @unless ($private)
                 <flux:select wire:model="type" :label="__('Typ')" :disabled="! $canChangeStructure">
                     @foreach ($types as $t)
                         <flux:select.option :value="$t->key">{{ $t->label() }}</flux:select.option>
@@ -29,6 +36,7 @@
                         <flux:select.option :value="$p->id">{{ $p->name }}</flux:select.option>
                     @endforeach
                 </flux:select>
+                @endunless
 
                 <flux:field>
                     <flux:label>{{ __('Kolor') }}</flux:label>

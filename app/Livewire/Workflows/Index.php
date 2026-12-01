@@ -19,7 +19,7 @@ use Livewire\WithPagination;
  * Obiegi: requests waiting for my decision, the ones I submitted, and
  * everything I may see, with status / template / school pill filters.
  */
-#[Title('Obiegi i wnioski')]
+#[Title('Wnioski')]
 class Index extends Component
 {
     use WithPagination;

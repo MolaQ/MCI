@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Communication\Audience;
+use App\Domain\Flows\FlowEngine;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use Database\Factories\TaskFactory;
@@ -30,7 +31,7 @@ class Task extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'school_id', 'event_id', 'workflow_request_id', 'project_id', 'project_milestone_id', 'created_by', 'title', 'description', 'is_personal', 'priority', 'status',
+        'school_id', 'event_id', 'workflow_request_id', 'flow_step_id', 'project_id', 'project_milestone_id', 'created_by', 'title', 'description', 'is_personal', 'priority', 'status',
         'due_at', 'all_day', 'remind_before_minutes', 'completed_at', 'completed_by', 'position',
     ];
 
@@ -47,9 +48,27 @@ class Task extends Model
         ];
     }
 
+    /**
+     * A task made for a flow step drives the step: done finishes it,
+     * cancelled skips it, and the flow moves on when the stage is over.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Task $task) {
+            if ($task->flow_step_id && $task->wasChanged('status')) {
+                app(FlowEngine::class)->taskStatusChanged($task);
+            }
+        });
+    }
+
     public function school(): BelongsTo
     {
         return $this->belongsTo(School::class);
+    }
+
+    public function flowStep(): BelongsTo
+    {
+        return $this->belongsTo(FlowStep::class);
     }
 
     public function creator(): BelongsTo

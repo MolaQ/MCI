@@ -1,5 +1,5 @@
 <div class="space-y-6" wire:poll.60s.visible>
-    <x-ui.page-header :title="__('Obiegi i wnioski')" :subtitle="__('Wnioski przechodzą kolejne etapy akceptacji. Tu decydujesz i śledzisz swoje sprawy.')">
+    <x-ui.page-header :title="__('Wnioski')" :subtitle="__('Wnioski przechodzą kolejne etapy akceptacji. Tu decydujesz i śledzisz swoje sprawy.')">
         <x-slot:actions>
             <flux:button :href="route('workflows.create')" wire:navigate variant="primary" icon="plus">{{ __('Nowy wniosek') }}</flux:button>
         </x-slot:actions>

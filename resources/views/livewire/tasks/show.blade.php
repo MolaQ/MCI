@@ -26,6 +26,13 @@
                         @endif
                     </div>
                     <flux:heading size="xl" level="1" @class(['line-through decoration-zinc-400' => $t->status === \App\Enums\TaskStatus::Cancelled])>{{ $t->title }}</flux:heading>
+                    @if ($t->flow_step_id && ($flow = $t->flowStep?->flow))
+                        <a href="{{ route('flows.show', $flow) }}" wire:navigate data-task-flow
+                           class="inline-flex items-center gap-2 rounded-mci border border-primary/30 bg-primary/5 px-3 py-1.5 text-sm text-zinc-800 hover:border-primary/60 dark:text-zinc-100">
+                            <flux:icon name="document-duplicate" variant="mini" class="text-primary" />
+                            {{ __('Krok obiegu „:flow” — etap :n. Pliki i poprzednie etapy są w obiegu.', ['flow' => $flow->title, 'n' => $t->flowStep->stage]) }}
+                        </a>
+                    @endif
                 </header>
 
                 @if ($description)

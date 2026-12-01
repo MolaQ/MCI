@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\CurrentSchool;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Personal To-Do is visible only to its author. A shared task is visible
@@ -53,9 +54,17 @@ class TaskPolicy
         return $task->mentions()->where('mentionable_type', 'user')->where('mentionable_id', $actor->id)->exists();
     }
 
+    /**
+     * School-wide task managers, except for work of a private group (that
+     * stays with the group, its members are assignees) and steps of a
+     * document flow (those stay with the flow's owner and participants).
+     */
     private function manages(User $actor, Task $task): bool
     {
         return app(CurrentSchool::class)->id() === $task->school_id
-            && $actor->can(Permission::TasksAssignAny->value);
+            && ! $task->flow_step_id
+            && $actor->can(Permission::TasksAssignAny->value)
+            && ! DB::table('task_assignees')->join('groups', 'groups.id', '=', 'task_assignees.group_id')
+                ->where('task_assignees.task_id', $task->id)->where('groups.is_private', true)->exists();
     }
 }

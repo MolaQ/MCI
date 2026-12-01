@@ -1,7 +1,7 @@
 @php($r = $this->request)
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <flux:button :href="route('workflows.index')" wire:navigate variant="ghost" size="sm" icon="arrow-left">{{ __('Obiegi') }}</flux:button>
+        <flux:button :href="route('workflows.index')" wire:navigate variant="ghost" size="sm" icon="arrow-left">{{ __('Wnioski') }}</flux:button>
         <div class="flex gap-2">
             @if ($canResubmit && ! $editing)
                 <flux:button size="sm" variant="primary" icon="pencil-square" wire:click="startEdit">{{ __('Popraw i złóż ponownie') }}</flux:button>

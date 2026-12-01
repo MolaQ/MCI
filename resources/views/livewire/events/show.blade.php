@@ -8,6 +8,9 @@
             @if (app(\App\Support\Features::class)->enabled(\App\Enums\Feature::Announcements) && auth()->user()->can('create', \App\Models\Announcement::class))
                 <flux:button :href="route('communication.create', ['wydarzenie' => $event->id])" wire:navigate size="sm" variant="ghost" icon="megaphone">{{ __('Komunikat o tym') }}</flux:button>
             @endif
+            @if ($canPlan)
+                <flux:button :href="route('flows.create', ['wydarzenie' => $event->id])" wire:navigate size="sm" variant="ghost" icon="document-duplicate" data-event-plan-button>{{ __('Plan przygotowań') }}</flux:button>
+            @endif
             @can('update', $event)
                 <flux:button :href="route('events.edit', $event)" wire:navigate size="sm" icon="pencil-square">{{ __('Edytuj') }}</flux:button>
             @endcan
@@ -73,6 +76,19 @@
                         <flux:icon :name="$a->priority->icon()" variant="mini" class="shrink-0" />
                         <span class="min-w-0 flex-1 truncate font-medium">{{ $a->title }}</span>
                         <span class="shrink-0 text-xs opacity-70">{{ $a->published_at->translatedFormat('j M, H:i') }}</span>
+                    </a>
+                @endforeach
+            </div>
+        @endif
+        @if ($flows->isNotEmpty())
+            <div class="space-y-2" data-event-flows>
+                <div class="flex items-center gap-1.5 text-sm font-medium text-zinc-500"><flux:icon name="document-duplicate" variant="micro" /> {{ __('Plan przygotowań') }}</div>
+                @foreach ($flows as $flow)
+                    @php($p = $flow->progress())
+                    <a href="{{ route('flows.show', $flow) }}" wire:navigate class="flex items-center gap-3 rounded-mci border border-zinc-200 px-3 py-2 text-sm hover:border-zinc-300 dark:border-zinc-700">
+                        <span class="min-w-0 flex-1 truncate font-medium">{{ $flow->title }}</span>
+                        <flux:badge size="sm" :color="$flow->statusColor()">{{ $flow->statusLabel() }}</flux:badge>
+                        <span class="shrink-0 text-xs tabular-nums text-zinc-500">{{ $p['done'] }}/{{ $p['total'] }}</span>
                     </a>
                 @endforeach
             </div>
