@@ -1,155 +1,116 @@
 <div class="pb-16">
     @php($sole = $this->soleSchool)
+    @php($me = auth()->user())
+    @php($pill = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors')
+    @php($pillOn = 'border-primary bg-primary text-primary-foreground')
+    @php($pillOff = 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700')
 
-    {{-- 1. Identity (the school itself when it is the only one), live summary and quick actions --}}
+    {{-- 1. One compact line: who we are, a few numbers, filters and the way in --}}
     <section class="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div class="mci-wrap grid gap-8 py-10 md:py-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-end 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-            <div class="mci-fade-up space-y-5">
-                <p class="inline-flex items-center gap-2 text-sm font-medium text-zinc-500 dark:text-zinc-400">
-                    <span class="relative flex size-2"><span class="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500/60 motion-reduce:animate-none"></span><span class="relative inline-flex size-2 rounded-full bg-emerald-500"></span></span>
-                    {{ $sole ? $appearance->shortName().' · '.__('Informacje publiczne') : __('Centrum informacyjne szkół') }}
-                </p>
+        <div class="mci-wrap flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
+            <div class="flex min-w-0 flex-1 items-center gap-3">
                 @if ($sole)
-                    <div class="flex items-center gap-4">
-                        <x-app.school-badge :school="$sole" class="!size-14 !text-sm" />
-                        <h1 class="min-w-0 text-3xl font-bold tracking-tight text-balance text-zinc-900 sm:text-4xl dark:text-white">{{ $sole->name }}
-                            @if ($sole->city)<span class="mt-1 flex items-center gap-1 text-base font-medium text-zinc-500"><flux:icon name="map-pin" variant="micro" /> {{ $sole->city }}</span>@endif
-                        </h1>
-                    </div>
-                    @if ($sole->tagline)
-                        <p class="max-w-3xl text-lg text-zinc-600 dark:text-zinc-300">{{ $sole->tagline }}</p>
-                    @endif
-                @else
-                    <h1 class="max-w-4xl text-3xl font-bold tracking-tight text-balance text-zinc-900 sm:text-4xl lg:text-5xl dark:text-white">{{ $appearance->shortName() }}<span class="mt-2 block text-xl font-semibold text-zinc-600 sm:text-2xl dark:text-zinc-300">{{ $appearance->schoolName() }}</span></h1>
-                    <p class="max-w-3xl text-lg text-zinc-600 dark:text-zinc-300">{{ __('Publiczne komunikaty i wydarzenia szkół w jednym miejscu, bez logowania.') }}</p>
+                    <x-app.school-badge :school="$sole" class="!size-10 !text-xs" />
                 @endif
-
-                <dl @class(["grid max-w-3xl gap-px overflow-hidden rounded-mci border border-zinc-200 bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-700", "grid-cols-3" => $sole, "grid-cols-2 sm:grid-cols-4" => ! $sole]) aria-label="{{ __('Podsumowanie') }}">
-                    @foreach (array_filter([
-                        ['megaphone', __('Komunikaty'), $this->summary['announcements']],
-                        ['sun', __('Dziś'), $this->summary['today']],
-                        ['calendar-days', __('Najbliższe 7 dni'), $this->summary['week']],
-                        $sole ? null : ['building-library', __('Szkoły'), $this->summary['schools']],
-                    ]) as [$icon, $label, $value])
-                        <div class="bg-white px-4 py-3 dark:bg-zinc-900">
-                            <dt class="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"><flux:icon :name="$icon" variant="micro" /> {{ $label }}</dt>
-                            <dd class="mt-0.5 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-white">{{ $value }}</dd>
-                        </div>
-                    @endforeach
-                </dl>
+                <div class="min-w-0">
+                    <h1 class="truncate text-lg font-semibold tracking-tight text-zinc-900 sm:text-xl dark:text-white">{{ $sole?->name ?? $appearance->schoolName() }}</h1>
+                    <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400" data-public-summary>
+                        @if ($sole?->city)
+                            <span class="inline-flex items-center gap-1"><flux:icon name="map-pin" variant="micro" /> {{ $sole->city }}</span>
+                        @endif
+                        <span class="inline-flex items-center gap-1"><flux:icon name="megaphone" variant="micro" /> {{ __('Komunikaty') }}: <b class="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">{{ $this->summary['announcements'] }}</b></span>
+                        <span class="inline-flex items-center gap-1"><flux:icon name="sun" variant="micro" /> {{ __('Dziś') }}: <b class="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">{{ $this->summary['today'] }}</b></span>
+                        <span class="inline-flex items-center gap-1"><flux:icon name="calendar-days" variant="micro" /> {{ __('7 dni') }}: <b class="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">{{ $this->summary['week'] }}</b></span>
+                        @unless ($sole)
+                            <span class="inline-flex items-center gap-1"><flux:icon name="building-library" variant="micro" /> {{ __('Szkoły') }}: <b class="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">{{ $this->summary['schools'] }}</b></span>
+                        @endunless
+                    </p>
+                </div>
             </div>
 
-            <nav class="mci-fade-up grid grid-cols-3 gap-2 lg:grid-cols-1" style="animation-delay: 80ms" aria-label="{{ __('Szybkie akcje') }}">
-                @php($tile = 'group flex flex-col items-center gap-2 rounded-mci border border-zinc-200 bg-white p-3 text-center sm:flex-row sm:gap-3 sm:text-start transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-zinc-700 dark:bg-zinc-800/70')
-                @php($iconBox = 'flex size-10 shrink-0 items-center justify-center rounded-mci')
-                @auth
-                    <a href="{{ route('dashboard') }}" class="{{ $tile }}">
-                        <span class="{{ $iconBox }} bg-primary text-primary-foreground"><flux:icon name="squares-2x2" variant="mini" /></span>
-                        <span class="min-w-0"><span class="block text-sm font-semibold text-zinc-900 sm:text-base dark:text-white">{{ __('Mój pulpit') }}</span><span class="hidden text-xs text-zinc-500 sm:block">{{ __('Komunikaty i zadania wewnętrzne') }}</span></span>
-                    </a>
-                @else
-                    <a href="{{ route('login') }}" class="{{ $tile }}">
-                        <span class="{{ $iconBox }} bg-primary text-primary-foreground"><flux:icon name="arrow-right-end-on-rectangle" variant="mini" /></span>
-                        <span class="min-w-0"><span class="block text-sm font-semibold text-zinc-900 sm:text-base dark:text-white">{{ __('Zaloguj się') }}</span><span class="hidden text-xs text-zinc-500 sm:block">{{ __('Dla pracowników i uczniów') }}</span></span>
-                    </a>
+            <div class="flex shrink-0 items-center gap-2">
+                <flux:modal.trigger name="filters">
+                    <flux:button size="sm" variant="ghost" icon="adjustments-horizontal" data-filters-button>
+                        {{ __('Filtry') }}
+                        @if ($this->activeFilters())
+                            <flux:badge size="sm" color="zinc" class="ms-1 tabular-nums">{{ $this->activeFilters() }}</flux:badge>
+                        @endif
+                    </flux:button>
+                </flux:modal.trigger>
+                @guest
                     @if ($invites)
                         <flux:modal.trigger name="join">
-                            <button type="button" class="{{ $tile }}">
-                                <span class="{{ $iconBox }} border border-zinc-200 text-zinc-700 dark:border-zinc-600 dark:text-zinc-200"><flux:icon name="qr-code" variant="mini" /></span>
-                                <span class="min-w-0"><span class="block text-sm font-semibold text-zinc-900 sm:text-base dark:text-white">{{ __('Dołącz') }}</span><span class="hidden text-xs text-zinc-500 sm:block">{{ __('Kod zaproszenia lub QR') }}</span></span>
-                            </button>
+                            <flux:button size="sm" variant="ghost" icon="qr-code">{{ __('Dołącz') }}</flux:button>
                         </flux:modal.trigger>
                     @endif
-                @endauth
-                @if ($tv)
-                    <a href="{{ route('tv', array_filter(['szkola' => $school ?: $sole?->slug])) }}" class="{{ $tile }}">
-                        <span class="{{ $iconBox }} border border-zinc-200 text-zinc-700 dark:border-zinc-600 dark:text-zinc-200"><flux:icon name="tv" variant="mini" /></span>
-                        <span class="min-w-0"><span class="block text-sm font-semibold text-zinc-900 sm:text-base dark:text-white">{{ __('Tryb TV') }}</span><span class="hidden text-xs text-zinc-500 sm:block">{{ __('Tablica na pełnym ekranie') }}</span></span>
-                    </a>
-                @endif
-            </nav>
+                @endguest
+            </div>
         </div>
     </section>
 
-    {{-- 2. One row of filters --}}
-    <section class="mci-wrap pt-8">
-        <div class="flex items-center gap-2 overflow-x-auto pb-2 [scrollbar-width:none]" role="toolbar" aria-label="{{ __('Filtry') }}">
-            @php($pill = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors')
-            @php($pillOn = 'border-primary bg-primary text-primary-foreground')
-            @php($pillOff = 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700')
+    {{-- 2. Filters, tucked away in a side panel --}}
+    <flux:modal name="filters" variant="flyout" class="w-full max-w-sm space-y-6">
+        <flux:heading size="lg">{{ __('Filtry') }}</flux:heading>
 
-            @unless ($sole)
-                <flux:dropdown position="bottom" align="start">
-                    <button type="button" data-filter="school" class="{{ $pill }} {{ $school !== '' ? $pillOn : $pillOff }}">
-                        <flux:icon name="building-library" variant="micro" /> {{ $schoolLabel ?? __('Wszystkie szkoły') }} <flux:icon name="chevron-down" variant="micro" class="opacity-60" />
-                    </button>
-                    <flux:menu class="max-h-80 overflow-y-auto">
-                        <flux:menu.item wire:click="setFilter('school', '')" :icon="$school === '' ? 'check' : 'squares-2x2'">{{ __('Wszystkie szkoły') }}</flux:menu.item>
-                        <flux:menu.separator />
-                        @foreach ($this->schools as $s)
-                            <flux:menu.item wire:click="setFilter('school', '{{ $s->slug }}')" :icon="$school === $s->slug ? 'check' : 'building-library'">
-                                <span class="flex w-full items-center justify-between gap-4">{{ $s->short_name }} <span class="text-xs tabular-nums text-zinc-400">{{ $s->upcoming_count }}</span></span>
-                            </flux:menu.item>
-                        @endforeach
-                    </flux:menu>
-                </flux:dropdown>
-            @endunless
-
-            <flux:dropdown position="bottom" align="start">
-                <button type="button" data-filter="category" class="{{ $pill }} {{ $category !== '' ? $pillOn : $pillOff }}">
-                    <flux:icon name="tag" variant="micro" /> {{ $categoryLabel ?? __('Każdy rodzaj') }} <flux:icon name="chevron-down" variant="micro" class="opacity-60" />
-                </button>
-                <flux:menu class="max-h-80 overflow-y-auto">
-                    <flux:menu.item wire:click="setFilter('category', '')" :icon="$category === '' ? 'check' : 'squares-2x2'">{{ __('Każdy rodzaj') }}</flux:menu.item>
-                    <flux:menu.separator />
-                    @forelse ($this->categories as ['term' => $term, 'count' => $count])
-                        <flux:menu.item wire:click="setFilter('category', '{{ $term->key }}')" :icon="$category === $term->key ? 'check' : $term->icon()">
-                            <span @class(['flex w-full items-center justify-between gap-4', 'font-semibold' => $category === $term->key])>{{ $term->label() }} <span class="text-xs tabular-nums text-zinc-400">{{ $count }}</span></span>
-                        </flux:menu.item>
-                    @empty
-                        <flux:menu.item disabled>{{ __('Brak wydarzeń w tym zakresie') }}</flux:menu.item>
-                    @endforelse
-                </flux:menu>
-            </flux:dropdown>
-
-            <flux:dropdown position="bottom" align="start">
-                <button type="button" data-filter="when" class="{{ $pill }} {{ $when !== 'upcoming' ? $pillOn : $pillOff }}">
-                    <flux:icon name="calendar" variant="micro" /> {{ $this->timeframes()[$when] }} <flux:icon name="chevron-down" variant="micro" class="opacity-60" />
-                </button>
-                <flux:menu>
-                    @foreach ($this->timeframes() as $key => $label)
-                        <flux:menu.item wire:click="setFilter('when', '{{ $key }}')" :icon="$when === $key ? 'check' : 'calendar'">{{ $label }}</flux:menu.item>
+        @unless ($sole)
+            <div class="space-y-2" data-filter="school">
+                <flux:heading size="sm">{{ __('Szkoła') }}</flux:heading>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" wire:click="setFilter('school', '')" class="{{ $pill }} {{ $school === '' ? $pillOn : $pillOff }}">{{ __('Wszystkie szkoły') }}</button>
+                    @foreach ($this->schools as $s)
+                        <button type="button" wire:click="setFilter('school', '{{ $s->slug }}')" class="{{ $pill }} {{ $school === $s->slug ? $pillOn : $pillOff }}">{{ $s->short_name }} <span class="text-xs tabular-nums opacity-60">{{ $s->upcoming_count }}</span></button>
                     @endforeach
-                </flux:menu>
-            </flux:dropdown>
-
-            @if ($filtered)
-                <button type="button" wire:click="resetFilters" class="{{ $pill }} border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">
-                    <flux:icon name="x-mark" variant="micro" /> {{ __('Wyczyść') }}
-                </button>
-            @endif
-
-            <span class="ms-auto hidden shrink-0 items-center gap-1.5 text-sm text-zinc-500 sm:inline-flex" wire:loading.class="opacity-50">
-                <flux:icon.loading variant="micro" wire:loading />
-                {{ trans_choice('{0} brak wydarzeń|{1} :count wydarzenie|[2,4] :count wydarzenia|[5,*] :count wydarzeń', $list->count() + ($hasMore ? 1 : 0), ['count' => $hasMore ? $list->count().'+' : $list->count()]) }}
-            </span>
-        </div>
-    </section>
-
-    <div class="mci-wrap mt-4 space-y-10" wire:loading.class="opacity-60" wire:target="setFilter,resetFilters">
-        @php($card = 'rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-zinc-700/80 dark:bg-zinc-800/60')
-        {{-- 3. What is happening: today, then the month --}}
-        <div class="grid items-start gap-6 xl:grid-cols-12">
-            <section id="dzis" class="{{ $card }} scroll-mt-20 min-w-0 xl:col-span-5" aria-labelledby="dzis-h" data-public-agenda>
-                <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <h2 id="dzis-h" class="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="sun" variant="mini" class="text-amber-500" /> {{ __('Agenda dnia') }}</h2>
-                    <span class="text-sm text-zinc-500 first-letter:uppercase">{{ now()->translatedFormat('l, j F') }}</span>
                 </div>
-                @php($key = $this->announcements->filter(fn ($a) => $a->isPinned() || $a->priority !== \App\Enums\AnnouncementPriority::Normal || $a->published_at->isToday())->take(2))
+            </div>
+        @endunless
+
+        <div class="space-y-2" data-filter="category">
+            <flux:heading size="sm">{{ __('Rodzaj wydarzenia') }}</flux:heading>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" wire:click="setFilter('category', '')" class="{{ $pill }} {{ $category === '' ? $pillOn : $pillOff }}">{{ __('Każdy rodzaj') }}</button>
+                @forelse ($this->categories as ['term' => $term, 'count' => $count])
+                    <button type="button" wire:click="setFilter('category', '{{ $term->key }}')" class="{{ $pill }} {{ $category === $term->key ? $pillOn : $pillOff }}"><flux:icon :name="$term->icon()" variant="micro" /> {{ $term->label() }} <span class="text-xs tabular-nums opacity-60">{{ $count }}</span></button>
+                @empty
+                    <span class="text-sm text-zinc-500">{{ __('Brak wydarzeń w tym zakresie') }}</span>
+                @endforelse
+            </div>
+        </div>
+
+        <div class="space-y-2" data-filter="when">
+            <flux:heading size="sm">{{ __('Kiedy') }}</flux:heading>
+            <div class="flex flex-wrap gap-2">
+                @foreach ($this->timeframes() as $key => $label)
+                    <button type="button" wire:click="setFilter('when', '{{ $key }}')" class="{{ $pill }} {{ $when === $key ? $pillOn : $pillOff }}">{{ $label }}</button>
+                @endforeach
+            </div>
+        </div>
+
+        <div class="flex gap-2">
+            @if ($filtered)
+                <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="resetFilters">{{ __('Wyczyść') }}</flux:button>
+            @endif
+            <flux:modal.close><flux:button size="sm" variant="primary" class="ms-auto">{{ __('Gotowe') }}</flux:button></flux:modal.close>
+        </div>
+    </flux:modal>
+
+    <div class="mci-wrap mt-6 space-y-10" wire:loading.class="opacity-60" wire:target="setFilter,resetFilters">
+        @php($card = 'rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-zinc-700/80 dark:bg-zinc-800/60')
+        {{-- 3. The plan of the day first, the month next to it --}}
+        <div class="grid items-start gap-6 xl:grid-cols-12">
+            <div class="min-w-0 space-y-8 xl:col-span-7">
+            <section id="dzis" class="{{ $card }} scroll-mt-20 min-w-0" aria-labelledby="dzis-h" data-public-agenda>
+                <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h2 id="dzis-h" class="flex items-center gap-2 text-xl font-semibold text-zinc-900 dark:text-white"><flux:icon name="sun" variant="mini" class="text-amber-500" /> {{ __('Plan dnia') }}</h2>
+                    <span class="text-sm text-zinc-500 first-letter:uppercase">{{ now()->translatedFormat('l, j F') }}</span>
+                    @if ($this->mySchool)
+                        <flux:button :href="route('dashboard')" size="xs" variant="ghost" icon-trailing="arrow-right" class="ms-auto">{{ __('Mój pulpit') }}</flux:button>
+                    @endif
+                </div>
+                @php($key = $this->myAnnouncements->concat($this->announcements->filter(fn ($a) => $a->isPinned() || $a->priority !== \App\Enums\AnnouncementPriority::Normal || $a->published_at->isToday()))->unique('id')->take(3))
                 @if ($key->isNotEmpty())
                     <div class="mb-4 space-y-2">
                         @foreach ($key as $a)
-                            <a href="{{ route('public.announcement', $a) }}" @class(['flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition',
+                            <a href="{{ $this->mySchool && $a->school_id === $this->mySchool->id ? route('communication.show', $a) : route('public.announcement', $a) }}" @class(['flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition',
                                 'border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-100' => $a->priority === \App\Enums\AnnouncementPriority::Urgent,
                                 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100' => $a->priority === \App\Enums\AnnouncementPriority::Important,
                                 'border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100' => $a->priority === \App\Enums\AnnouncementPriority::Normal])>
@@ -160,11 +121,48 @@
                         @endforeach
                     </div>
                 @endif
-                <x-calendar.agenda :items="$this->today" :navigate="false" :empty="__('Dziś brak wydarzeń publicznych.')" />
+                <x-calendar.agenda :items="$this->today" :navigate="false" :empty="$this->mySchool ? __('Na dziś nic nie masz w planie.') : __('Dziś brak wydarzeń publicznych.')" />
             </section>
 
-            <section id="kalendarz" class="{{ $card }} scroll-mt-20 min-w-0 xl:col-span-7" aria-label="{{ __('Kalendarz') }}" data-public-calendar>
-                <x-calendar.month :month="$currentMonth" :days="$this->monthDays" :navigate="false" compact />
+            {{-- 5. Public announcements --}}
+            <section id="komunikaty" class="scroll-mt-20 space-y-3" aria-labelledby="komunikaty-h">
+                <h2 id="komunikaty-h" class="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="megaphone" variant="mini" class="text-zinc-500" /> {{ $focus ? __('Komunikaty: :school', ['school' => $focus->short_name]) : __('Komunikaty') }}</h2>
+                @if ($this->announcements->isNotEmpty())
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        @foreach ($this->announcements as $a)
+                            <a href="{{ route('public.announcement', $a) }}" wire:key="a-{{ $a->id }}" data-announcement
+                               class="mci-fade-up group flex h-full flex-col gap-2 rounded-mci border border-zinc-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-zinc-700 dark:bg-zinc-800/70">
+                                <div class="flex items-center gap-2 text-xs text-zinc-500">
+                                    @if ($a->isPinned())
+                                        <flux:icon name="bookmark" variant="micro" class="text-primary" />
+                                    @endif
+                                    @unless ($sole)
+                                        <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ $a->school->short_name }}</span> ·
+                                    @endunless
+                                    <span>{{ $a->published_at->translatedFormat('j M') }}</span>
+                                    @if ($a->priority !== \App\Enums\AnnouncementPriority::Normal)
+                                        <flux:badge size="sm" :color="$a->priority->color()" class="ms-auto">{{ $a->priority->label() }}</flux:badge>
+                                    @endif
+                                </div>
+                                <div class="line-clamp-2 font-semibold text-zinc-900 group-hover:text-primary dark:text-white">{{ $a->title }}</div>
+                                <p class="line-clamp-3 text-sm text-zinc-500 dark:text-zinc-400">{{ $excerpt($a->body, 180) }}</p>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="flex items-center gap-3 rounded-mci border border-dashed border-zinc-300 bg-white px-5 py-4 text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/50">
+                        <flux:icon name="megaphone" variant="mini" class="text-zinc-400" /> {{ __('Brak komunikatów publicznych.') }}
+                    </div>
+                @endif
+            </section>
+            </div>
+
+            <section id="kalendarz" class="{{ $card }} scroll-mt-20 min-w-0 xl:col-span-5" aria-label="{{ __('Kalendarz') }}" data-public-calendar>
+                <x-calendar.month :month="$currentMonth" :days="$this->monthDays" :navigate="false" compact dots>
+                    <x-slot:actions>
+                        <span class="text-xs text-zinc-500">{{ $this->mySchool ? __('Twoje sprawy') : __('Wydarzenia publiczne') }}</span>
+                    </x-slot:actions>
+                </x-calendar.month>
             </section>
         </div>
 
@@ -179,41 +177,10 @@
             </section>
         @endif
 
-        {{-- 5. Public announcements --}}
-        <section id="komunikaty" class="scroll-mt-20 space-y-3" aria-labelledby="komunikaty-h">
-            <h2 id="komunikaty-h" class="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="megaphone" variant="mini" class="text-zinc-500" /> {{ $focus ? __('Komunikaty: :school', ['school' => $focus->short_name]) : __('Komunikaty') }}</h2>
-            @if ($this->announcements->isNotEmpty())
-                <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    @foreach ($this->announcements as $a)
-                        <a href="{{ route('public.announcement', $a) }}" wire:key="a-{{ $a->id }}" data-announcement
-                           class="mci-fade-up group flex h-full flex-col gap-2 rounded-mci border border-zinc-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-zinc-700 dark:bg-zinc-800/70">
-                            <div class="flex items-center gap-2 text-xs text-zinc-500">
-                                @if ($a->isPinned())
-                                    <flux:icon name="bookmark" variant="micro" class="text-primary" />
-                                @endif
-                                @unless ($sole)
-                                    <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ $a->school->short_name }}</span> ·
-                                @endunless
-                                <span>{{ $a->published_at->translatedFormat('j M') }}</span>
-                                @if ($a->priority !== \App\Enums\AnnouncementPriority::Normal)
-                                    <flux:badge size="sm" :color="$a->priority->color()" class="ms-auto">{{ $a->priority->label() }}</flux:badge>
-                                @endif
-                            </div>
-                            <div class="line-clamp-2 font-semibold text-zinc-900 group-hover:text-primary dark:text-white">{{ $a->title }}</div>
-                            <p class="line-clamp-3 text-sm text-zinc-500 dark:text-zinc-400">{{ $excerpt($a->body, 180) }}</p>
-                        </a>
-                    @endforeach
-                </div>
-            @else
-                <div class="flex items-center gap-3 rounded-mci border border-dashed border-zinc-300 bg-white px-5 py-4 text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/50">
-                    <flux:icon name="megaphone" variant="mini" class="text-zinc-400" /> {{ __('Brak komunikatów publicznych.') }}
-                </div>
-            @endif
-        </section>
-
         {{-- 6. Public events: the featured one (two columns wide), then the rest --}}
         <section id="wydarzenia" class="scroll-mt-20 space-y-3" aria-labelledby="wydarzenia-h">
-            <h2 id="wydarzenia-h" class="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="calendar-days" variant="mini" class="text-zinc-500" /> {{ __('Wydarzenia') }}</h2>
+            <h2 id="wydarzenia-h" class="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="calendar-days" variant="mini" class="text-zinc-500" /> {{ __('Wydarzenia') }}
+                <span class="ms-auto text-sm font-normal text-zinc-500">{{ trans_choice('{0} brak wydarzeń|{1} :count wydarzenie|[2,4] :count wydarzenia|[5,*] :count wydarzeń', $list->count() + ($hasMore ? 1 : 0), ['count' => $hasMore ? $list->count().'+' : $list->count()]) }}</span></h2>
             @if ($list->isNotEmpty())
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                     <x-public.event-tile :event="$list->first()" featured class="sm:col-span-2" wire:key="f-{{ $list->first()->id }}" />

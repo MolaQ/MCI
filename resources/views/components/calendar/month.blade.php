@@ -1,8 +1,10 @@
-@props(['month', 'days', 'nav' => true, 'compact' => false, 'navigate' => true])
+@props(['month', 'days', 'nav' => true, 'compact' => false, 'navigate' => true, 'dots' => false])
 {{--
     Month grid, Monday first. $days: items keyed by Y-m-d (Agenda::byDay).
     Wide screens show chips in the cells; phones show dots, and the list of
     the chosen day below the grid (chosen with Alpine, no round trip).
+    With `dots`, every cell shows one numbered dot instead: the more items
+    that day, the darker it is; clicking the day opens its list below.
 --}}
 @php($weeks = \App\Domain\Calendar\Agenda::monthGrid($month))
 @php($today = now()->toDateString())
@@ -40,7 +42,7 @@
                     <button type="button" x-on:click="sel = @js($key)" data-day="{{ $key }}"
                         :class="sel === @js($key) ? 'ring-2 ring-inset ring-primary/60 z-10' : ''"
                         @class(['relative flex flex-col items-stretch gap-1 p-1.5 text-start transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:p-2',
-                                $compact ? 'min-h-14 sm:min-h-20' : 'min-h-14 sm:min-h-24 xl:min-h-28',
+                                $dots ? 'min-h-12 sm:min-h-16' : ($compact ? 'min-h-14 sm:min-h-20' : 'min-h-14 sm:min-h-24 xl:min-h-28'),
                                 'bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800' => $inMonth,
                                 'bg-zinc-50 text-zinc-400 dark:bg-zinc-900/60' => ! $inMonth])
                         aria-label="{{ $d->translatedFormat('j F') }}{{ $dayItems->isNotEmpty() ? ', '.trans_choice(':count pozycja|:count pozycje|:count pozycji', $dayItems->count()) : '' }}">
@@ -49,7 +51,14 @@
                                       'text-zinc-800 dark:text-zinc-100' => $key !== $today && $inMonth,
                                       'text-zinc-400 dark:text-zinc-500' => $key !== $today && ! $inMonth,
                                       'text-zinc-500 dark:text-zinc-400' => $key !== $today && $inMonth && $d->isWeekend()])>{{ $d->day }}</span>
-                        @if ($dayItems->isNotEmpty())
+                        @if ($dots && $dayItems->isNotEmpty())
+                            @php($n = $dayItems->count())
+                            <span @class(['mt-auto flex size-5 items-center justify-center self-end rounded-full text-[0.625rem] font-bold tabular-nums sm:size-6 sm:text-xs',
+                                          'bg-primary/20 text-primary dark:bg-primary/35 dark:text-white' => $n === 1,
+                                          'bg-primary/45 text-zinc-900 dark:bg-primary/60 dark:text-white' => $n === 2,
+                                          'bg-primary/75 text-primary-foreground' => $n === 3,
+                                          'bg-primary text-primary-foreground' => $n >= 4]) data-day-count="{{ $n }}">{{ $n }}</span>
+                        @elseif ($dayItems->isNotEmpty())
                             {{-- phones: dots --}}
                             <span class="flex flex-wrap gap-0.5 sm:hidden">
                                 @foreach ($dayItems->take(4) as $item)

@@ -3,12 +3,14 @@
 namespace App\Livewire\Publicly;
 
 use App\Domain\Calendar\Agenda;
+use App\Enums\AnnouncementPriority;
 use App\Enums\Feature;
 use App\Enums\TaxonomyKind;
 use App\Models\Announcement;
 use App\Models\Event;
 use App\Models\School;
 use App\Models\TaxonomyTerm;
+use App\Support\CurrentSchool;
 use App\Support\Features;
 use App\Support\Mentions;
 use App\Support\RichText;
@@ -17,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -30,8 +33,9 @@ use Livewire\Component;
  * With a single school the front is that school's page from the start.
  * Every query goes through a "publiclyVisible"/"publiclyListed" scope.
  *
- * Signed-in people are sent to their dashboard (internal content first);
- * `?podglad=1` keeps the public preview available to them.
+ * Signed-in people see the same front plus what is meant for them: their
+ * day (events, tasks, decisions, milestones) in the agenda, and only their
+ * own items, as numbered dots, in the month calendar.
  */
 #[Layout('layouts::public')]
 #[Title('Portal szkół')]
@@ -97,24 +101,72 @@ class Home extends Component
         }
     }
 
-    /** Today in the chosen school (category applies): public events and public project milestones. */
+    /** The signed-in person's school, when they have one: their own items come from it. */
+    #[Computed]
+    public function mySchool(): ?School
+    {
+        return Auth::check() ? app(CurrentSchool::class)->get() : null;
+    }
+
+    /**
+     * Today: public events and milestones of the chosen school (category
+     * applies); signed in, also everything of the day meant for this person.
+     * An item seen both ways (a public event of my school) is listed once.
+     */
     #[Computed]
     public function today(): Collection
     {
-        $items = app(Agenda::class)->forPublic($this->schoolId(), now()->startOfDay(), now()->endOfDay(), $this->category ?: null);
+        $from = now()->startOfDay();
+        $to = now()->endOfDay();
+        $items = app(Agenda::class)->forPublic($this->schoolId(), $from, $to, $this->category ?: null);
+        if ($school = $this->mySchool) {
+            $mine = app(Agenda::class)->forUser(Auth::user(), $school, 'personal', $from, $to);
+            $items = $mine->concat($items)->unique(fn ($i) => $i->title.'|'.$i->start->toIso8601String())->values();
+        }
 
-        return collect(Agenda::byDay($items, now()->startOfDay(), now()->endOfDay())[now()->toDateString()] ?? []);
+        return collect(Agenda::byDay($items, $from, $to)[$from->toDateString()] ?? []);
     }
 
-    /** @return array<string, Collection> */
+    /**
+     * Month grid: for guests public items; signed in, only what concerns
+     * this person (their events, tasks, decisions and project milestones).
+     *
+     * @return array<string, Collection>
+     */
     #[Computed]
     public function monthDays(): array
     {
         $grid = Agenda::monthGrid(Agenda::month($this->month));
         $from = $grid[0][0]->startOfDay();
         $to = end($grid)[6]->endOfDay();
+        $items = ($school = $this->mySchool)
+            ? app(Agenda::class)->forUser(Auth::user(), $school, 'personal', $from, $to)
+            : app(Agenda::class)->forPublic($this->schoolId(), $from, $to, $this->category ?: null);
 
-        return Agenda::byDay(app(Agenda::class)->forPublic($this->schoolId(), $from, $to, $this->category ?: null), $from, $to);
+        return Agenda::byDay($items, $from, $to);
+    }
+
+    /** Key announcements for the signed-in person: unread important ones, or published today. */
+    #[Computed]
+    public function myAnnouncements(): Collection
+    {
+        $school = $this->mySchool;
+        if (! $school || app(Features::class)->disabled(Feature::Announcements, $school)) {
+            return collect();
+        }
+
+        return Auth::user()->announcements()->live()
+            ->where('announcements.school_id', $school->id)
+            ->where(fn ($q) => $q->where('announcements.published_at', '>=', now()->startOfDay())
+                ->orWhere(fn ($u) => $u->whereNull('announcement_recipients.read_at')->whereIn('announcements.priority', [AnnouncementPriority::Important->value, AnnouncementPriority::Urgent->value])))
+            ->orderByRaw('case announcements.priority when ? then 0 when ? then 1 else 2 end', [AnnouncementPriority::Urgent->value, AnnouncementPriority::Important->value])
+            ->latest('published_at')->limit(3)->get();
+    }
+
+    /** How many filters differ from the defaults (badge on the "Filtry" button). */
+    public function activeFilters(): int
+    {
+        return (int) ($this->school !== '') + (int) ($this->category !== '') + (int) ($this->when !== 'upcoming');
     }
 
     /** @return array{from: CarbonImmutable, to: CarbonImmutable} */
@@ -298,12 +350,6 @@ class Home extends Component
         // Portal switched off for the whole site: send people where they can go.
         if (app(Features::class)->disabled(Feature::PublicFront, null)) {
             $this->redirectRoute(auth()->check() ? 'dashboard' : 'login');
-
-            return;
-        }
-        // Signed in: internal content of their school comes first.
-        if (auth()->check() && ! request()->boolean('podglad')) {
-            $this->redirectRoute('dashboard');
 
             return;
         }

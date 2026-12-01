@@ -153,3 +153,47 @@ it('hides the school switcher when there is only one school', function () {
     School::factory()->create(['short_name' => 'LO2']);
     $this->actingAs($teacher)->get(route('dashboard'))->assertOk()->assertSee(__('Zmień szkołę'));
 });
+
+it('adds what is meant for the signed-in person to the public front, as numbered dots in the month', function () {
+    $teacher = userWithRole(Role::Teacher);
+    $coordinator = userWithRole(Role::Coordinator);
+    ccEvent('Dzień sportu');
+    ccEvent('Narada', ['visibility' => 'school_only', 'starts_at' => now()->setTime(15, 0), 'ends_at' => now()->setTime(16, 0)]);
+    actAsSchool($this->school, $coordinator);
+    app(SaveTask::class)->handle($coordinator, $this->school, ['title' => 'Oddać dziennik', 'due_date' => now()->toDateString(), 'due_time' => '12:00'], ['user:'.$teacher->id]);
+
+    // Guests: public only.
+    auth()->logout();
+    $guest = Livewire::test(Home::class);
+    expect($guest->instance()->today->pluck('title')->all())->toBe(['Dzień sportu']);
+    $guest->assertDontSee('Narada')->assertDontSee('Oddać dziennik')->assertSee('Wydarzenia publiczne');
+
+    // Signed in: the public event once, plus the internal event and my task.
+    actAsSchool($this->school, $teacher);
+    $this->actingAs($teacher);
+    $me = Livewire::test(Home::class);
+    expect($me->instance()->today->pluck('title')->all())->toBe(['Oddać dziennik', 'Narada', 'Dzień sportu'])
+        ->and($me->instance()->monthDays[now()->toDateString()])->toHaveCount(3);
+    $me->assertSee('data-day-count="3"', false)->assertSee('Twoje sprawy');
+});
+
+it('keeps filters in a side panel and counts the active ones', function () {
+    auth()->logout();
+    Livewire::test(Home::class)
+        ->assertSee('data-filters-button', false)
+        ->call('setFilter', 'when', 'week')
+        ->assertSet('when', 'week')
+        ->tap(fn ($c) => expect($c->instance()->activeFilters())->toBe(1));
+});
+
+it('remembers the colour theme of a signed-in person', function () {
+    $teacher = userWithRole(Role::Teacher);
+
+    $this->actingAs($teacher)->postJson(route('settings.theme'), ['theme' => 'dark'])->assertNoContent();
+    expect($teacher->fresh()->notification_prefs['theme'])->toBe('dark');
+    $this->actingAs($teacher)->postJson(route('settings.theme'), ['theme' => 'neon'])->assertStatus(422);
+    $this->actingAs($teacher->fresh())->get(route('profile'))->assertSee('data-theme-switch', false)->assertSee("const saved = 'dark'", false);
+
+    auth()->logout();
+    $this->postJson(route('settings.theme'), ['theme' => 'dark'])->assertUnauthorized();
+});

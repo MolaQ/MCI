@@ -33,6 +33,7 @@
             </nav>
 
             <div class="ms-auto flex items-center gap-2 md:ms-2">
+                <x-app.theme-switch class="max-sm:hidden" />
                 @feature('public.tv')
                 <flux:button :href="route('tv')" size="sm" variant="ghost" icon="tv" :aria-label="__('Tryb TV')" class="max-sm:!px-2">
                     <span class="max-sm:hidden">{{ __('Tryb TV') }}</span>
@@ -45,14 +46,6 @@
                 @endauth
             </div>
         </div>
-        @auth
-            <div class="border-t border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                <div class="mci-wrap flex items-center gap-2 py-1.5 text-xs">
-                    <flux:icon name="eye" variant="micro" />
-                    {{ __('Podgląd publiczny: tak tę stronę widzą goście. Nie ma tu żadnych danych wewnętrznych.') }}
-                </div>
-            </div>
-        @endauth
     </header>
 
     <main class="flex-1">

@@ -42,6 +42,14 @@
             </form>
         </flux:card>
 
+        <flux:card class="flex flex-wrap items-center justify-between gap-4" data-profile-theme>
+            <div>
+                <flux:heading size="lg">{{ __('Motyw') }}</flux:heading>
+                <flux:text>{{ __('Jasny, ciemny albo taki jak w systemie. Zapamiętujemy go na wszystkich Twoich urządzeniach.') }}</flux:text>
+            </div>
+            <x-app.theme-switch />
+        </flux:card>
+
         <flux:card class="space-y-4" data-profile-calendar>
             <div>
                 <flux:heading size="lg">{{ __('Kalendarz na pulpicie') }}</flux:heading>
