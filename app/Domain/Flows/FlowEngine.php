@@ -17,6 +17,7 @@ use App\Models\TaskAssignee;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -39,8 +40,11 @@ class FlowEngine
     public function create(User $owner, School $school, array $data, array $steps): Flow
     {
         $steps = $this->normalizeSteps($school, $owner, $steps);
-        if (! empty($data['event_id']) && ! Event::query()->whereKey($data['event_id'])->where('school_id', $school->id)->exists()) {
-            throw ValidationException::withMessages(['event_id' => __('Wydarzenie nie należy do tej szkoły.')]);
+        if (! empty($data['event_id'])) {
+            $event = Event::query()->whereKey($data['event_id'])->where('school_id', $school->id)->first();
+            if (! $event || Gate::forUser($owner)->denies('view', $event)) {
+                throw ValidationException::withMessages(['event_id' => __('Nie możesz powiązać obiegu z tym wydarzeniem.')]);
+            }
         }
         if (! empty($data['template_id']) && ! FlowTemplate::query()->whereKey($data['template_id'])->usableBy($owner, $school->id)->exists()) {
             $data['template_id'] = null;
@@ -75,6 +79,11 @@ class FlowEngine
         }
 
         return DB::transaction(function () use ($actor, $flow, $step) {
+            $flow = $this->lock($flow);
+            if (! $flow->isOpen()) {
+                throw ValidationException::withMessages(['steps.0.name' => __('Obieg jest już zakończony.')]);
+            }
+            $step['stage'] = max($step['stage'], $flow->current_stage);
             $created = $flow->steps()->create($step + ['position' => (int) $flow->steps()->max('position') + 1, 'status' => 'waiting']);
             if ($created->stage === $flow->current_stage) {
                 $this->startStep($created, $actor);
@@ -87,16 +96,17 @@ class FlowEngine
     /** Owner marks a step as not needed; its task is cancelled and the flow moves on. */
     public function skip(User $actor, FlowStep $step): void
     {
-        $flow = $step->flow;
-        $this->assertOwner($actor, $flow);
-        if ($step->isFinished()) {
-            return;
-        }
+        $this->assertOwner($actor, $step->flow);
 
-        DB::transaction(function () use ($actor, $step, $flow) {
+        DB::transaction(function () use ($actor, $step) {
+            $flow = $this->lock($step->flow);
+            $step = $step->fresh();
+            if (! $flow->isOpen() || $step->isFinished()) {
+                return;
+            }
             $this->finish($step, 'skipped', $actor);
             $this->closeTask($step, TaskStatus::Cancelled, $actor);
-            $this->advance($flow->fresh(), $actor);
+            $this->advance($flow, $actor);
         });
     }
 
@@ -104,11 +114,12 @@ class FlowEngine
     public function cancel(User $actor, Flow $flow): void
     {
         $this->assertOwner($actor, $flow);
-        if (! $flow->isOpen()) {
-            return;
-        }
 
         DB::transaction(function () use ($actor, $flow) {
+            $flow = $this->lock($flow);
+            if (! $flow->isOpen()) {
+                return;
+            }
             $flow->update(['status' => 'cancelled', 'completed_at' => now()]);
             foreach ($flow->steps()->whereIn('status', ['waiting', 'active'])->get() as $step) {
                 $step->update(['status' => 'skipped']);
@@ -120,21 +131,47 @@ class FlowEngine
     /** Called by Task::updated for a task that belongs to a step. */
     public function taskStatusChanged(Task $task): void
     {
-        $step = FlowStep::query()->with('flow')->find($task->flow_step_id);
-        if (! $step || ! $step->flow?->isOpen()) {
+        $flowId = FlowStep::query()->whereKey($task->flow_step_id)->value('flow_id');
+        if (! $flowId) {
             return;
         }
         $actor = $task->completed_by ? User::query()->find($task->completed_by) : null;
 
-        match ($task->status) {
-            TaskStatus::Done => $step->isFinished() ?: $this->finish($step, 'done', $actor),
-            TaskStatus::Cancelled => $step->isFinished() ?: $this->finish($step, 'skipped', $actor),
-            // Reopened before the stage moved on: the step is open again.
-            default => $step->isFinished() && $step->stage === $step->flow->current_stage
-                ? $step->update(['status' => 'active', 'completed_at' => null, 'completed_by' => null]) : null,
-        };
+        // One flow at a time: parallel steps finishing together must not
+        // both start the next stage.
+        DB::transaction(function () use ($task, $flowId, $actor) {
+            $flow = $this->lock(Flow::query()->findOrFail($flowId));
+            $step = FlowStep::query()->find($task->flow_step_id);
+            if (! $step || ! $flow->isOpen() || $step->task_id !== $task->id) {
+                return;
+            }
 
-        $this->advance($step->flow->fresh(), $actor);
+            match ($task->status) {
+                TaskStatus::Done => $step->isFinished() ?: $this->finish($step, 'done', $actor),
+                TaskStatus::Cancelled => $step->isFinished() ?: $this->finish($step, 'skipped', $actor),
+                // Reopened before the stage moved on (mayReopen() refuses later ones).
+                default => $step->isFinished() && $step->stage === $flow->current_stage
+                    ? $step->update(['status' => 'active', 'completed_at' => null, 'completed_by' => null]) : null,
+            };
+
+            $this->advance($flow, $actor);
+        });
+    }
+
+    /**
+     * A finished step's task may be reopened only while its flow is still
+     * on that step's stage; afterwards the flow has moved on without it.
+     */
+    public function mayReopen(Task $task): bool
+    {
+        $step = FlowStep::query()->with('flow')->find($task->flow_step_id);
+
+        return ! $step || ($step->flow?->isOpen() && $step->stage === $step->flow->current_stage && $step->task_id === $task->id);
+    }
+
+    private function lock(Flow $flow): Flow
+    {
+        return Flow::query()->whereKey($flow->id)->lockForUpdate()->firstOrFail();
     }
 
     /**
@@ -177,7 +214,8 @@ class FlowEngine
             'flow_step_id' => $step->id,
             'event_id' => $flow->event_id,
             'title' => mb_substr($flow->title.': '.$step->name, 0, 200),
-            'description' => $step->instructions ?: __('Krok obiegu „:flow”. Gdy skończysz, oznacz zadanie jako zrobione — obieg przejdzie dalej.', ['flow' => $flow->title]),
+            // Task descriptions are rendered as HTML: escape the plain text.
+            'description' => '<p>'.nl2br(e($step->instructions ?: __('Krok obiegu „:flow”. Gdy skończysz, oznacz zadanie jako zrobione — obieg przejdzie dalej.', ['flow' => $flow->title])), false).'</p>',
             'is_personal' => false,
             'priority' => TaskPriority::Normal,
             'status' => TaskStatus::Todo,
@@ -254,7 +292,7 @@ class FlowEngine
                 throw ValidationException::withMessages(["steps.{$i}.assignee" => __('Wybierz, kto wykonuje krok „:name”.', ['name' => $name])]);
             }
             $checklist = collect(is_array($step['checklist'] ?? null) ? $step['checklist'] : preg_split('/\R/', (string) ($step['checklist'] ?? '')))
-                ->map(fn ($l) => mb_substr(trim((string) $l), 0, 300))->filter()->values()->take(30)->all();
+                ->map(fn ($l) => mb_substr(trim((string) $l), 0, 200))->filter()->values()->take(30)->all();
             $due = $step['due_days'] ?? null;
             $out[] = [
                 'stage' => max(1, min(50, (int) ($step['stage'] ?? 1))),

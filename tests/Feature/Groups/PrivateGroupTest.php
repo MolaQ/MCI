@@ -50,3 +50,18 @@ it('lets anyone start a private group that only its members know exists', functi
     auth()->logout();
     expect(Group::query()->whereKey($group->id)->exists())->toBeTrue();
 });
+
+it('keeps slugs unique across private groups and allows no invite links into them', function () {
+    $a = userWithRole(Role::Teacher);
+    $b = userWithRole(Role::Admin);
+    actAsSchool($this->school, $a);
+    $this->actingAs($a);
+    $private = Group::query()->create(['school_id' => $this->school->id, 'name' => 'Kółko', 'type' => 'custom', 'membership_mode' => 'managed', 'is_private' => true]);
+    $private->members()->attach($a->id, ['role' => 'leader']);
+    expect($a->can('invite', $private))->toBeFalse();
+
+    actAsSchool($this->school, $b);
+    $this->actingAs($b);
+    $public = Group::query()->create(['school_id' => $this->school->id, 'name' => 'Kółko', 'type' => 'custom', 'membership_mode' => 'managed']);
+    expect($public->slug)->not->toBe($private->slug);
+});

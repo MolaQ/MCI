@@ -18,6 +18,8 @@ class DeleteTask
         }
 
         $task->delete();
-        Audit::log('task.deleted', $task, ['title' => $task->title, 'personal' => $task->is_personal], $actor, $task->school_id);
+        if (! $task->isConfidential()) {
+            Audit::log('task.deleted', $task, ['title' => $task->title, 'personal' => $task->is_personal], $actor, $task->school_id);
+        }
     }
 }

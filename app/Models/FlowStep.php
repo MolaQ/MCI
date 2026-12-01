@@ -93,7 +93,9 @@ class FlowStep extends Model
 
         return match ($type) {
             'user' => User::query()->find($id)?->name ?? __('(usunięta osoba)'),
-            'group' => Group::query()->withoutGlobalScope('private')->find($id)?->name ?? __('(usunięta grupa)'),
+            // A private group's name only for its members (the scope hides it from others).
+            'group' => Group::query()->find($id)?->name
+                ?? (Group::query()->withoutGlobalScope('private')->whereKey($id)->exists() ? __('grupa prywatna') : __('(usunięta grupa)')),
             'role' => Role::tryFrom((string) $id)?->label() ?? (string) $id,
             default => $this->assignee,
         };

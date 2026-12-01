@@ -10,6 +10,7 @@ use App\Livewire\Flows\Guide;
 use App\Livewire\Flows\Index;
 use App\Livewire\Flows\Show;
 use App\Livewire\Flows\Templates;
+use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\Flow;
 use App\Models\FlowTemplate;
@@ -279,4 +280,60 @@ it('plans an event as a flow linked to it', function () {
     $flow = Flow::query()->where('event_id', $event->id)->sole();
     expect(Task::query()->find($flow->steps()->first()->task_id)->event_id)->toBe($event->id);
     $this->get(route('events.show', $event))->assertSee('data-event-flows', false);
+});
+
+it('escapes step text in the task, locks flow tasks against editing and refuses reopening after the flow moved on', function () {
+    [$psych, $homeroom, $secretary] = [userWithRole(Role::Teacher), userWithRole(Role::Teacher), userWithRole(Role::Staff)];
+    actAsSchool($this->school, $psych);
+    $flow = app(FlowEngine::class)->create($psych, $this->school, ['title' => 'T'], [
+        ['stage' => 1, 'name' => 'A', 'assignee' => 'user:'.$homeroom->id, 'instructions' => '<script>alert(1)</script>'],
+        ['stage' => 2, 'name' => 'B', 'assignee' => 'user:'.$secretary->id],
+    ]);
+    $task = Task::query()->find($flow->steps()->first()->task_id);
+    expect($task->description)->not->toContain('<script>')->toContain('&lt;script&gt;')
+        ->and($psych->can('update', $task))->toBeFalse()
+        ->and($psych->can('delete', $task))->toBeFalse();
+
+    actAsSchool($this->school, $homeroom);
+    expect($homeroom->can('work', $task))->toBeTrue();
+    app(ChangeTaskStatus::class)->handle($homeroom, $task, TaskStatus::Done);
+    expect(fn () => app(ChangeTaskStatus::class)->handle($homeroom, $task->fresh(), TaskStatus::Todo))
+        ->toThrow(ValidationException::class);
+    expect(AuditLog::query()->where('subject_type', 'task')->where('subject_id', $task->id)->exists())->toBeFalse();
+});
+
+it('ends access when a participant leaves the school and hides private group names from non-members', function () {
+    $owner = userWithRole(Role::Teacher);
+    $other = userWithRole(Role::Teacher);
+    actAsSchool($this->school, $owner);
+    $this->actingAs($owner);
+    $private = Group::query()->create(['school_id' => $this->school->id, 'name' => 'Tajny zespół', 'type' => 'custom', 'membership_mode' => 'managed', 'is_private' => true]);
+    $private->members()->attach($owner->id, ['role' => 'leader']);
+
+    $flow = app(FlowEngine::class)->create($owner, $this->school, ['title' => 'Mieszany'], [
+        ['stage' => 1, 'name' => 'Zespół', 'assignee' => 'group:'.$private->id],
+        ['stage' => 1, 'name' => 'Ktoś', 'assignee' => 'user:'.$other->id],
+    ]);
+
+    actAsSchool($this->school, $other);
+    $this->actingAs($other);
+    Livewire::test(Show::class, ['flow' => $flow])->assertDontSee('Tajny zespół')->assertSee('grupa prywatna');
+
+    $other->schools()->updateExistingPivot($this->school->id, ['status' => 'suspended']);
+    expect($other->fresh()->can('view', $flow))->toBeFalse();
+});
+
+it('refuses linking an event the owner cannot see and adding steps to a finished flow', function () {
+    $owner = userWithRole(Role::Teacher);
+    actAsSchool($this->school, $owner);
+    $hidden = Event::query()->create(['school_id' => $this->school->id, 'owner_id' => userWithRole(Role::Coordinator)->id, 'title' => 'Tajne', 'category' => 'ceremony', 'visibility' => 'private_group', 'starts_at' => now()->addDay()]);
+
+    expect(fn () => app(FlowEngine::class)->create($owner, $this->school, ['title' => 'X', 'event_id' => $hidden->id], [
+        ['stage' => 1, 'name' => 'Krok', 'assignee' => 'user:'.$owner->id],
+    ]))->toThrow(ValidationException::class);
+
+    $flow = app(FlowEngine::class)->create($owner, $this->school, ['title' => 'Y'], [['stage' => 1, 'name' => 'Krok', 'assignee' => 'user:'.$owner->id]]);
+    app(FlowEngine::class)->cancel($owner, $flow);
+    expect(fn () => app(FlowEngine::class)->addStep($owner, $flow->fresh(), ['stage' => 1, 'name' => 'Nowy', 'assignee' => 'user:'.$owner->id]))
+        ->toThrow(ValidationException::class);
 });

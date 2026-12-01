@@ -28,8 +28,17 @@ class TaskPolicy
             || (! $task->is_personal && ($this->manages($actor, $task) || $this->isMentioned($actor, $task)));
     }
 
+    /**
+     * A flow step's task is driven by its flow: who does it and whether it
+     * is skipped is changed in the flow, so nobody edits, reassigns or
+     * deletes it here (assignees still work on it).
+     */
     public function update(User $actor, Task $task): bool
     {
+        if ($task->flow_step_id) {
+            return false;
+        }
+
         return $task->created_by === $actor->id || (! $task->is_personal && $this->manages($actor, $task));
     }
 

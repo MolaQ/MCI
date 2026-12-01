@@ -82,7 +82,7 @@ return new class extends Migration
             $table->foreignId('uploaded_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
-            $table->index(['flow_id', 'document', 'version']);
+            $table->unique(['flow_id', 'document', 'version']);
         });
 
         Schema::table('tasks', function (Blueprint $table) {

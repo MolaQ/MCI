@@ -140,15 +140,17 @@ class SaveTask
                 Mentions::sync($task, $mentions['users'], $mentions['groups'], $school, $actor);
 
                 $after = array_column($assignees, 'key');
-                Audit::log($creating ? 'task.created' : 'task.updated', $task, array_filter([
-                    'title' => $task->title,
-                    'personal' => $isPersonal ?: null,
-                    'assignees_added' => array_values(array_diff($after, $before['assignees'])) ?: null,
-                    'assignees_removed' => array_values(array_diff($before['assignees'], $after)) ?: null,
-                    'due_at' => $dueChanged ? $task->due_at?->toIso8601String() : null,
-                    'priority' => $before['priority'] !== $priority->value ? $priority->value : null,
-                    'images' => $stored ? count($stored) : null,
-                ], fn ($v) => $v !== null), $actor, $school->id);
+                if (! $task->isConfidential()) {
+                    Audit::log($creating ? 'task.created' : 'task.updated', $task, array_filter([
+                        'title' => $task->title,
+                        'personal' => $isPersonal ?: null,
+                        'assignees_added' => array_values(array_diff($after, $before['assignees'])) ?: null,
+                        'assignees_removed' => array_values(array_diff($before['assignees'], $after)) ?: null,
+                        'due_at' => $dueChanged ? $task->due_at?->toIso8601String() : null,
+                        'priority' => $before['priority'] !== $priority->value ? $priority->value : null,
+                        'images' => $stored ? count($stored) : null,
+                    ], fn ($v) => $v !== null), $actor, $school->id);
+                }
 
                 return $task;
             });

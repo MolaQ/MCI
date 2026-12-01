@@ -2,6 +2,7 @@
 
 namespace App\Domain\Media\Actions;
 
+use App\Models\Group;
 use App\Models\Media;
 use App\Models\School;
 use App\Models\User;
@@ -40,6 +41,11 @@ class ReplaceImage
         }
 
         $old?->purge();
+
+        // A private group leaves no trace in the school journal.
+        if ($model instanceof Group && $model->is_private) {
+            return;
+        }
 
         Audit::log($new ? 'media.image_replaced' : 'media.image_removed', $model, [
             'field' => $column, 'size' => $new?->size, 'dimensions' => $new ? $new->width.'×'.$new->height : null,

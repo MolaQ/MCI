@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Personal To-Do or a task assigned to people, groups (teams) or roles of
@@ -169,6 +170,18 @@ class Task extends Model
         $keys ??= $this->assignees()->get()->map->key()->all();
 
         return $keys ? Audience::fromKeys($keys)->resolve($this->school) : collect();
+    }
+
+    /**
+     * Work of a private group or a step of a document flow: it stays with
+     * the people involved, so it is kept out of the school journal and of
+     * management oversight.
+     */
+    public function isConfidential(): bool
+    {
+        return $this->flow_step_id !== null
+            || DB::table('task_assignees')->join('groups', 'groups.id', '=', 'task_assignees.group_id')
+                ->where('task_assignees.task_id', $this->id)->where('groups.is_private', true)->exists();
     }
 
     public function isOverdue(): bool

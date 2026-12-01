@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Group;
 use App\Models\Media;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -23,7 +24,11 @@ class MediaController
 
         if (! $media->is_public) {
             $user = $request->user();
-            $owner = $media->owner;
+            // The private-group scope would hide the owner from non-members and
+            // turn this into the "ownerless" branch; resolve it unscoped instead.
+            $owner = $media->owner_type === 'group'
+                ? Group::query()->withoutGlobalScope('private')->withTrashed()->find($media->owner_id)
+                : $media->owner;
             $allowed = $user && ($owner
                 ? Gate::forUser($user)->allows('view', $owner)
                 : ($media->school_id === null || $user->belongsToSchool($media->school_id)));

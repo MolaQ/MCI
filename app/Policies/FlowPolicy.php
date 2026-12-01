@@ -21,13 +21,19 @@ class FlowPolicy
 
     public function view(User $actor, Flow $flow): bool
     {
-        return $flow->owner_id === $actor->id || $this->participates($actor, $flow);
+        return $this->activeIn($actor, $flow) && ($flow->owner_id === $actor->id || $this->participates($actor, $flow));
     }
 
     /** Add or skip steps, cancel: the owner only. */
     public function manage(User $actor, Flow $flow): bool
     {
-        return $flow->owner_id === $actor->id;
+        return $flow->owner_id === $actor->id && $this->activeIn($actor, $flow);
+    }
+
+    /** Leaving or being suspended in the school ends access to its flows. */
+    private function activeIn(User $actor, Flow $flow): bool
+    {
+        return $actor->schools()->wherePivot('status', 'active')->whereKey($flow->school_id)->exists();
     }
 
     /** Add a file (a new version of a document): owner and participants of an open flow. */

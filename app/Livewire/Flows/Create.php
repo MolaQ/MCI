@@ -84,7 +84,10 @@ class Create extends Component
     #[Computed]
     public function event(): ?Event
     {
-        return $this->eventId !== '' ? Event::query()->find((int) $this->eventId) : null;
+        // eventId is client-writable: scope and authorize on every request.
+        $event = $this->eventId !== '' ? Event::query()->whereKey((int) $this->eventId)->where('school_id', app(CurrentSchool::class)->id())->first() : null;
+
+        return $event && Gate::allows('view', $event) ? $event : null;
     }
 
     /** @return array<string, array<string, string>> label => [key => name] */

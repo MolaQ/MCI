@@ -145,6 +145,9 @@ class Show extends Component
 
     public function render()
     {
+        // Every request, not only mount(): losing a group or role ends access on an open page too.
+        $this->authorize('view', $this->flow);
+
         return view('livewire.flows.show', [
             'stages' => $this->steps->groupBy('stage')->sortKeys(),
             'isOwner' => $this->flow->owner_id === Auth::id(),

@@ -83,7 +83,7 @@ class Group extends Model
         $slug = $base;
         $i = 2;
 
-        while (static::withTrashed()->where('school_id', $schoolId)->where('slug', $slug)->exists()) {
+        while (static::withTrashed()->withoutGlobalScope('private')->where('school_id', $schoolId)->where('slug', $slug)->exists()) {
             $slug = "{$base}-{$i}";
             $i++;
         }

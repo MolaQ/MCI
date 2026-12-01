@@ -79,7 +79,10 @@ class GroupPolicy
     public function invite(User $actor, Group $group): bool
     {
         return $this->inActiveSchool($group)
-            && ($group->is_private ? $actor->leadsGroup($group) : ($actor->can(Permission::InvitesCreate->value) || $actor->leadsGroup($group)));
+            // Invite links would expose a private group to whoever manages
+            // invitations; its leaders add members directly instead.
+            && ! $group->is_private
+            && ($actor->can(Permission::InvitesCreate->value) || $actor->leadsGroup($group));
     }
 
     public function join(User $actor, Group $group): bool
