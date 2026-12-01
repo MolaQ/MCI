@@ -2,7 +2,13 @@
 
 namespace App\Livewire\Events;
 
+use App\Enums\AudienceTargetType;
+use App\Enums\Role;
+use App\Models\Announcement;
 use App\Models\Event;
+use App\Models\Group;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -19,9 +25,37 @@ class Show extends Component
 
     public function render()
     {
-        $event = Event::query()->with(['school', 'owner', 'cover'])->findOrFail($this->eventId);
+        $event = Event::query()->with(['school', 'owner', 'cover', 'audience', 'organizers'])->findOrFail($this->eventId);
         $this->authorize('view', $event);
+        $user = Auth::user();
 
-        return view('livewire.events.show', ['event' => $event])->title($event->title);
+        // Messages about this event that this person may read: received or written by them.
+        $announcements = Announcement::query()->live()->where('event_id', $event->id)
+            ->where(fn ($q) => $q->where('author_id', $user->id)
+                ->orWhereIn('id', $user->announcements()->select('announcements.id')))
+            ->latest('published_at')->limit(10)->get();
+
+        return view('livewire.events.show', [
+            'event' => $event,
+            'audienceLabels' => $this->audienceLabels($event),
+            'announcements' => $announcements,
+        ])->title($event->title);
+    }
+
+    /** @return list<string> */
+    private function audienceLabels(Event $event): array
+    {
+        if ($event->audience->isEmpty()) {
+            return [__('Cała szkoła')];
+        }
+        $groups = Group::query()->whereKey($event->audience->where('target_type', AudienceTargetType::Group)->pluck('target_id'))->pluck('name', 'id');
+        $users = User::query()->whereKey($event->audience->where('target_type', AudienceTargetType::User)->pluck('target_id'))->get()->keyBy('id');
+
+        return $event->audience->map(fn ($t) => match ($t->target_type) {
+            AudienceTargetType::Everyone => __('Cała szkoła'),
+            AudienceTargetType::Role => Role::tryFrom((string) $t->target_id)?->label() ?? (string) $t->target_id,
+            AudienceTargetType::Group => ($groups[(int) $t->target_id] ?? '#'.$t->target_id).($t->include_subgroups ? ' '.__('(z podgrupami)') : ''),
+            AudienceTargetType::User => $users->get((int) $t->target_id)?->name ?? __('osoba'),
+        })->values()->all();
     }
 }

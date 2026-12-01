@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\AsTaxonomyTerm;
+use App\Enums\AudienceTargetType;
 use App\Enums\ContentVisibility;
 use App\Enums\Feature;
 use App\Support\Features;
@@ -11,7 +12,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * A dated event. Step 3 ships the core (visibility, category, time, place);
@@ -57,6 +62,64 @@ class Event extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /** Who the event is for (same rows as an announcement's audience). None = the whole school (older events). */
+    public function audience(): MorphMany
+    {
+        return $this->morphMany(AudienceTarget::class, 'owner');
+    }
+
+    /** People who run the event; it is always "theirs". */
+    public function organizers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'event_organizers');
+    }
+
+    /** Short messages about this event (changes, reminders). */
+    public function announcements(): HasMany
+    {
+        return $this->hasMany(Announcement::class);
+    }
+
+    /**
+     * Events that concern this person ("Moje"): they own or organise it, or
+     * its audience reaches them (whole school, their role in the event's
+     * school, one of their groups, a parent group sent "with subgroups", or
+     * them by name). Events without an audience predate audiences and count
+     * as the whole school. Combine with visibleTo() for access.
+     */
+    public function scopeConcerning(Builder $query, User $user): void
+    {
+        $groups = $user->groups()->get(['groups.id', 'groups.parent_id']);
+        $groupIds = $groups->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $ancestors = [];
+        $frontier = $groups->pluck('parent_id')->filter()->unique()->all();
+        while ($frontier) {
+            $frontier = array_values(array_diff($frontier, $ancestors));
+            $ancestors = array_merge($ancestors, $frontier);
+            $frontier = $frontier ? Group::query()->whereKey($frontier)->whereNotNull('parent_id')->pluck('parent_id')->all() : [];
+        }
+        $ancestors = array_map('strval', $ancestors);
+
+        $query->where(function (Builder $w) use ($user, $groupIds, $ancestors) {
+            $w->where('events.owner_id', $user->id)
+                ->orWhereExists(fn (QueryBuilder $q) => $q->from('event_organizers as eo')->whereColumn('eo.event_id', 'events.id')->where('eo.user_id', $user->id))
+                ->orWhereNotExists(fn (QueryBuilder $q) => $q->from('audience_targets as at0')->where('at0.owner_type', 'event')->whereColumn('at0.owner_id', 'events.id'))
+                ->orWhereExists(fn (QueryBuilder $q) => $q->from('audience_targets as at')
+                    ->where('at.owner_type', 'event')->whereColumn('at.owner_id', 'events.id')
+                    ->where(fn (QueryBuilder $t) => $t
+                        ->where('at.target_type', AudienceTargetType::Everyone->value)
+                        ->orWhere(fn ($u) => $u->where('at.target_type', AudienceTargetType::User->value)->where('at.target_id', (string) $user->id))
+                        ->when($groupIds, fn ($g) => $g->orWhere(fn ($u) => $u->where('at.target_type', AudienceTargetType::Group->value)->whereIn('at.target_id', $groupIds)))
+                        ->when($ancestors, fn ($g) => $g->orWhere(fn ($u) => $u->where('at.target_type', AudienceTargetType::Group->value)->where('at.include_subgroups', true)->whereIn('at.target_id', $ancestors)))
+                        ->orWhere(fn ($r) => $r->where('at.target_type', AudienceTargetType::Role->value)
+                            ->whereExists(fn (QueryBuilder $m) => $m->from('model_has_roles as mhr')
+                                ->join('roles', 'roles.id', '=', 'mhr.role_id')
+                                ->where('mhr.model_type', 'user')->where('mhr.model_id', $user->id)
+                                ->whereColumn('mhr.school_id', 'events.school_id')
+                                ->whereColumn('roles.name', 'at.target_id')))));
+        });
     }
 
     /**

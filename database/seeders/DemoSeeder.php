@@ -194,13 +194,24 @@ class DemoSeeder extends Seeder
             }
             $span = $row[9] ?? 0;
             $start = $time ? now()->addDays($days)->setTimeFromTimeString($time) : now()->addDays($days)->startOfDay();
-            Event::query()->firstOrCreate(['school_id' => $s->id, 'title' => $title], [
+            $event = Event::query()->firstOrCreate(['school_id' => $s->id, 'title' => $title], [
                 'owner_id' => $owner?->id, 'category' => $category,
                 'starts_at' => $start,
                 'ends_at' => $time ? $start->copy()->addMinutes((int) ($hours * 60)) : $start->copy()->addDays($span)->endOfDay(),
                 'all_day' => $time === null,
                 'location' => $location, 'visibility' => $visibility, 'public_description' => $public,
             ]);
+            // Who it is for: "Moje" shows it only to them (the rest see it under "Szkoła").
+            if ($event->wasRecentlyCreated) {
+                $for = match ($title) {
+                    'Szkolenie BHP dla nauczycieli', 'Matura próbna z matematyki' => ['target_type' => 'role', 'target_id' => 'teacher'],
+                    default => ['target_type' => 'everyone', 'target_id' => null],
+                };
+                $event->audience()->create($for + ['include_subgroups' => false]);
+                if ($category === 'open_day' && $owner) {
+                    $event->organizers()->syncWithoutDetaching([$owner->id]);
+                }
+            }
         }
     }
 

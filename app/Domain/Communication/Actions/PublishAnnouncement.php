@@ -10,6 +10,7 @@ use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Jobs\DeliverAnnouncement;
 use App\Models\Announcement;
+use App\Models\Event;
 use App\Models\Group;
 use App\Models\School;
 use App\Models\User;
@@ -40,7 +41,7 @@ class PublishAnnouncement
 
     /**
      * @param  array{title: string, body: string, priority?: string, requires_confirmation?: bool,
-     *               is_public?: bool, publish_at?: mixed, expires_at?: mixed, pinned?: bool}  $data
+     *               is_public?: bool, publish_at?: mixed, expires_at?: mixed, pinned?: bool, event_id?: ?int}  $data
      * @param  iterable<string>  $audienceKeys
      * @param  list<UploadedFile>  $images  shown under the text, in this order
      */
@@ -55,6 +56,13 @@ class PublishAnnouncement
             throw new AuthorizationException(__('Komunikaty są wyłączone w tej szkole.'));
         }
         $off = fn (Feature $f) => $features->disabled($f, $school);
+
+        $eventId = ! empty($data['event_id'])
+            ? Event::query()->where('school_id', $school->id)->whereKey((int) $data['event_id'])->value('id')
+            : null;
+        if (! empty($data['event_id']) && ! $eventId) {
+            throw ValidationException::withMessages(['event_id' => __('Nie ma takiego wydarzenia w tej szkole.')]);
+        }
 
         $isPublic = (bool) ($data['is_public'] ?? false);
         if ($isPublic && $off(Feature::PublicAnnouncements)) {
@@ -113,9 +121,10 @@ class PublishAnnouncement
 
         $stored = [];
         try {
-            $announcement = DB::transaction(function () use ($author, $school, $data, $mentions, $audience, $recipients, $mentionIds, $isPublic, $publishAt, $expiresAt, $images, &$stored) {
+            $announcement = DB::transaction(function () use ($eventId, $author, $school, $data, $mentions, $audience, $recipients, $mentionIds, $isPublic, $publishAt, $expiresAt, $images, &$stored) {
                 $announcement = Announcement::query()->create([
                     'school_id' => $school->id,
+                    'event_id' => $eventId,
                     'author_id' => $author->id,
                     'title' => trim($data['title']),
                     'body' => $mentions['html'],

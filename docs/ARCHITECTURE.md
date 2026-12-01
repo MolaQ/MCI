@@ -758,6 +758,22 @@ Later / optional: students role, SMS gateway fallback, Google/Microsoft SSO, mob
   and the user menu call `window.mciTheme()`, which applies it through Flux
   and saves it for signed-in people (`POST /ustawienia/motyw`,
   `notification_prefs.theme`); the saved value is applied on every device.
+- "Moje / Szkoła": events have an audience (`audience_targets` with owner
+  `event`, the same keys and picker as announcements, shared through
+  `WithAudiencePicker` + `partials.audience-picker`) and organisers
+  (`event_organizers`). `Event::scopeConcerning($user)` = owner, organiser,
+  or reached by the audience (everyone, their role in the event's school,
+  their group, a parent group sent with subgroups, them by name); events
+  without audience rows predate audiences and count as the whole school.
+  `Agenda::forUser(..., 'personal')` uses it; 'school' shows every event the
+  person may see. The front has the switch (remembered as the person's
+  calendar default). Any event creator may address the whole school or any
+  group of it (no message is sent); people and groups must be in the school.
+- Announcements are short messages that need attention, not plans: the
+  front shows them in an "Uwaga" strip above the plan (unread important /
+  urgent, today's, or about an event happening today). `announcements.event_id`
+  links a message to its event (`?wydarzenie=ID` in the composer); the event
+  page lists the messages about it that the viewer received or wrote.
 - Demo switch: production values of the switched config keys are kept in
   `mci.demo.base`, so `config:cache` taken in demo mode no longer freezes it.
 

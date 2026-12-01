@@ -26,7 +26,7 @@ use Illuminate\Support\Collection;
  * only). Every module is read only when its feature is on.
  *
  * Calendar modes for signed-in people:
- *  - personal ("Mój kalendarz"): school events + my task deadlines,
+ *  - personal ("Mój kalendarz"): events addressed to me or run by me + my task deadlines,
  *    milestones of my projects and my pending decisions;
  *  - school ("Kalendarz szkoły"): school events + milestones of every
  *    project of the school I may see, no personal tasks.
@@ -59,7 +59,8 @@ class Agenda
         if ($on(Feature::Events)) {
             $events = Event::query()->visibleTo($user)
                 ->where('events.school_id', $school->id)
-                ->where('events.status', '!=', 'cancelled');
+                ->where('events.status', '!=', 'cancelled')
+                ->when($mode === 'personal', fn ($q) => $q->concerning($user));
             $items = $items->merge($this->overlapping($events, $from, $to)->get()->map(fn (Event $e) => $this->event($e, route('events.show', $e))));
         }
 

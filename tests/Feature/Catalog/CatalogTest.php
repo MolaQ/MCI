@@ -97,6 +97,7 @@ it('validates event categories and group types against the school list', functio
     term('ceremony')->update(['is_active' => false]);
 
     Livewire::test(EventEdit::class)
+        ->set('audience', ['everyone'])
         ->set('title', 'Akademia')->set('date', now()->addDay()->format('Y-m-d'))->set('start_time', '10:00')
         ->set('category', 'ceremony')->call('save')->assertHasErrors('category')
         ->set('category', 'not_a_category')->call('save')->assertHasErrors('category')

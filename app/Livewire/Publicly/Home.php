@@ -56,6 +56,10 @@ class Home extends Component
     #[Url(as: 'miesiac', except: '')]
     public string $month = '';
 
+    /** Signed in: "personal" (what concerns me) or "school" (everything at school); '' = my default. */
+    #[Url(as: 'widok', except: '')]
+    public string $view = '';
+
     public int $limit = self::PAGE;
 
     public string $code = '';
@@ -101,6 +105,25 @@ class Home extends Component
         }
     }
 
+    /** Signed-in view: the chosen one, else the person's / school's / site default. */
+    #[Computed]
+    public function mode(): string
+    {
+        return in_array($this->view, Agenda::MODES, true) ? $this->view : Agenda::defaultMode(Auth::user(), $this->mySchool);
+    }
+
+    /** Switch "Moje / Szkoła"; the choice is remembered as the person's default. */
+    public function setView(string $mode): void
+    {
+        abort_unless(Auth::check() && in_array($mode, Agenda::MODES, true), 422);
+        $user = Auth::user();
+        $prefs = $user->notification_prefs ?? [];
+        $prefs['calendar'] = $mode;
+        $user->forceFill(['notification_prefs' => $prefs])->save();
+        $this->view = '';
+        unset($this->mode, $this->today, $this->monthDays);
+    }
+
     /** The signed-in person's school, when they have one: their own items come from it. */
     #[Computed]
     public function mySchool(): ?School
@@ -120,7 +143,7 @@ class Home extends Component
         $to = now()->endOfDay();
         $items = app(Agenda::class)->forPublic($this->schoolId(), $from, $to, $this->category ?: null);
         if ($school = $this->mySchool) {
-            $mine = app(Agenda::class)->forUser(Auth::user(), $school, 'personal', $from, $to);
+            $mine = app(Agenda::class)->forUser(Auth::user(), $school, $this->mode, $from, $to);
             $items = $mine->concat($items)->unique(fn ($i) => $i->identity())->values();
         }
 
@@ -140,13 +163,16 @@ class Home extends Component
         $from = $grid[0][0]->startOfDay();
         $to = end($grid)[6]->endOfDay();
         $items = ($school = $this->mySchool)
-            ? app(Agenda::class)->forUser(Auth::user(), $school, 'personal', $from, $to)
+            ? app(Agenda::class)->forUser(Auth::user(), $school, $this->mode, $from, $to)
             : app(Agenda::class)->forPublic($this->schoolId(), $from, $to, $this->category ?: null);
 
         return Agenda::byDay($items, $from, $to);
     }
 
-    /** Key announcements for the signed-in person: unread important ones, or published today. */
+    /**
+     * Messages that need attention now, for the signed-in person: unread
+     * important / urgent ones, today's, and ones about an event happening today.
+     */
     #[Computed]
     public function myAnnouncements(): Collection
     {
@@ -158,9 +184,13 @@ class Home extends Component
         return Auth::user()->announcements()->live()
             ->where('announcements.school_id', $school->id)
             ->where(fn ($q) => $q->where('announcements.published_at', '>=', now()->startOfDay())
-                ->orWhere(fn ($u) => $u->whereNull('announcement_recipients.read_at')->whereIn('announcements.priority', [AnnouncementPriority::Important->value, AnnouncementPriority::Urgent->value])))
+                ->orWhere(fn ($u) => $u->whereNull('announcement_recipients.read_at')->whereIn('announcements.priority', [AnnouncementPriority::Important->value, AnnouncementPriority::Urgent->value]))
+                ->orWhereIn('announcements.event_id', Event::query()->select('events.id')->where('events.school_id', $school->id)
+                    ->where('events.starts_at', '<=', now()->endOfDay())
+                    ->where(fn ($e) => $e->where('events.starts_at', '>=', now()->startOfDay())->orWhere('events.ends_at', '>=', now()->startOfDay()))))
+            ->with('event:id,title')
             ->orderByRaw('case announcements.priority when ? then 0 when ? then 1 else 2 end', [AnnouncementPriority::Urgent->value, AnnouncementPriority::Important->value])
-            ->latest('published_at')->limit(3)->get();
+            ->latest('published_at')->limit(4)->get();
     }
 
     /** How many filters differ from the defaults (badge on the "Filtry" button). */
