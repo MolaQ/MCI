@@ -131,7 +131,7 @@
                         </div>
                     @endif
                 </div>
-                <div wire:loading.class="opacity-50" wire:target="setView"><x-calendar.agenda :items="$this->today" :navigate="false" :empty="$this->mySchool ? ($this->mode === 'personal' ? __('Na dziś nic nie masz w planie.') : __('Dziś w szkole nic nie zaplanowano.')) : __('Dziś brak wydarzeń publicznych.')" /></div>
+                <div wire:loading.class="opacity-50" wire:target="setView"><x-calendar.agenda :items="$this->today" :navigate="false" :task-actions="(bool) $this->mySchool" :postponable="$this->postponable" :empty="$this->mySchool ? ($this->mode === 'personal' ? __('Na dziś nic nie masz w planie.') : __('Dziś w szkole nic nie zaplanowano.')) : __('Dziś brak wydarzeń publicznych.')" /></div>
             </section>
 
             {{-- 5. Public announcements --}}

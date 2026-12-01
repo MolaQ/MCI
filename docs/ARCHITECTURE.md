@@ -886,3 +886,10 @@ Safety rules: one update at a time (lock), no downgrades unless explicitly allow
 - Visibility: owner and the people a step is for, nobody else (no
   management oversight; flow tasks are excluded from `manages()` too).
 - The approval module (Step 6) is now labelled "Wnioski" in the UI.
+- **Plan of the day carries unfinished tasks over**: in "Moje", an open
+  task whose day has passed is no longer shown on that day; it appears on
+  today's plan marked "Niezrobione · Przeniesione z …" until it is done or
+  moved. Quick actions on the plan: ✓ done, and "Przesuń" (jutro,
+  pojutrze, poniedziałek, za tydzień) via `PostponeTask`, allowed only to
+  people who may edit the task (a task from someone else keeps the
+  deadline its author set). No import from Teams: SOWA replaces it.

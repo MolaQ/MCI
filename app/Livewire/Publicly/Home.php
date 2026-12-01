@@ -3,12 +3,16 @@
 namespace App\Livewire\Publicly;
 
 use App\Domain\Calendar\Agenda;
+use App\Domain\Tasks\Actions\ChangeTaskStatus;
+use App\Domain\Tasks\Actions\PostponeTask;
 use App\Enums\AnnouncementPriority;
 use App\Enums\Feature;
+use App\Enums\TaskStatus;
 use App\Enums\TaxonomyKind;
 use App\Models\Announcement;
 use App\Models\Event;
 use App\Models\School;
+use App\Models\Task;
 use App\Models\TaxonomyTerm;
 use App\Support\CurrentSchool;
 use App\Support\Features;
@@ -16,6 +20,7 @@ use App\Support\Mentions;
 use App\Support\RichText;
 use App\Support\Taxonomy;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -148,6 +153,52 @@ class Home extends Component
         }
 
         return collect(Agenda::byDay($items, $from, $to)[$from->toDateString()] ?? []);
+    }
+
+    /**
+     * Tasks on today's plan whose day this person may change (their own or
+     * ones they manage); a task from someone else keeps its deadline.
+     *
+     * @return list<int>
+     */
+    #[Computed]
+    public function postponable(): array
+    {
+        $ids = $this->today->map->taskId()->filter()->values();
+
+        return $ids->isEmpty() || ! Auth::check() ? [] : Task::query()->whereKey($ids)->get()
+            ->filter(fn ($t) => Auth::user()->can('update', $t))->modelKeys();
+    }
+
+    public function completeTask(int $id, ChangeTaskStatus $change): void
+    {
+        abort_unless($this->mySchool, 403);
+        $task = Task::query()->where('school_id', $this->mySchool->id)->findOrFail($id);
+        $change->handle(Auth::user(), $task, TaskStatus::Done);
+        $this->refreshPlan();
+        Flux::toast(variant: 'success', text: __('Zrobione: :title', ['title' => $task->title]));
+    }
+
+    public function postponeTask(int $id, string $when, PostponeTask $postpone): void
+    {
+        abort_unless($this->mySchool, 403);
+        $today = CarbonImmutable::today();
+        $day = match ($when) {
+            'tomorrow' => $today->addDay(),
+            'day_after' => $today->addDays(2),
+            'monday' => $today->next(CarbonInterface::MONDAY),
+            'week' => $today->addWeek(),
+            default => abort(422),
+        };
+        $task = Task::query()->where('school_id', $this->mySchool->id)->findOrFail($id);
+        $postpone->handle(Auth::user(), $task, $day);
+        $this->refreshPlan();
+        Flux::toast(text: __('Przesunięto na :date.', ['date' => $day->translatedFormat('l, j M')]));
+    }
+
+    private function refreshPlan(): void
+    {
+        unset($this->today, $this->monthDays, $this->postponable);
     }
 
     /**

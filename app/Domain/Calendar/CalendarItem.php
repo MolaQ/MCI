@@ -35,7 +35,15 @@ final class CalendarItem
         public readonly bool $alert = false,
         /** The record behind the item ("event:12"): merges public and internal copies of it. */
         public readonly ?string $source = null,
+        /** An unfinished task from an earlier day, moved onto today's plan. */
+        public readonly bool $carried = false,
     ) {}
+
+    /** The task behind a task item (for the plan's quick actions). */
+    public function taskId(): ?int
+    {
+        return $this->kind === 'task' && $this->source && str_starts_with($this->source, 'task:') ? (int) substr($this->source, 5) : null;
+    }
 
     public function tone(string $part = 'dot'): string
     {
