@@ -111,9 +111,33 @@
             </section>
         @endif
 
-        {{-- 4. The plan of the day first, the month next to it --}}
+        {{-- 4. What waits for me and the plan of the day; announcements, a small month and my projects beside --}}
         <div class="grid items-start gap-6 xl:grid-cols-12">
-            <div class="min-w-0 space-y-8 xl:col-span-7">
+            <div class="min-w-0 space-y-6 xl:col-span-8">
+            @if ($this->waiting->isNotEmpty())
+                <section class="{{ $card }} min-w-0 !border-amber-200 dark:!border-amber-500/30" aria-labelledby="czeka-h" data-waiting>
+                    <h2 id="czeka-h" class="mb-3 flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white">
+                        <flux:icon name="hand-raised" variant="mini" class="text-amber-500" /> {{ __('Czeka na Ciebie') }}
+                        <span class="rounded-full bg-amber-100 px-2 text-sm font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">{{ $this->waiting->count() }}</span>
+                    </h2>
+                    <ul class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        @foreach ($this->waiting as $w)
+                            <li wire:key="w-{{ md5($w['url'].$w['title']) }}">
+                                <a href="{{ $w['url'] }}" class="group flex items-start gap-3 py-2.5" data-waiting-item>
+                                    <flux:icon :name="$w['icon']" variant="mini" @class(['mt-0.5 shrink-0', 'text-red-500' => $w['late'], 'text-amber-500' => ! $w['late']]) />
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block truncate font-medium text-zinc-900 group-hover:text-primary dark:text-white">{{ $w['title'] }}</span>
+                                        <span class="block truncate text-xs text-zinc-500"><b class="font-semibold">{{ $w['kind'] }}</b> · {{ $w['meta'] }}</span>
+                                    </span>
+                                    @if ($w['late'])
+                                        <span class="shrink-0 rounded-full bg-red-500/10 px-2 py-px text-[0.6875rem] font-semibold uppercase tracking-wide text-red-600 dark:text-red-300">{{ __('Po terminie') }}</span>
+                                    @endif
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
             <section id="dzis" class="{{ $card }} scroll-mt-20 min-w-0" aria-labelledby="dzis-h" data-public-agenda>
                 <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <h2 id="dzis-h" class="flex items-center gap-2 text-xl font-semibold text-zinc-900 dark:text-white"><flux:icon name="sun" variant="mini" class="text-amber-500" /> {{ __('Plan dnia') }}</h2>
@@ -131,49 +155,65 @@
                         </div>
                     @endif
                 </div>
-                <div wire:loading.class="opacity-50" wire:target="setView"><x-calendar.agenda :items="$this->today" :navigate="false" :empty="$this->mySchool ? ($this->mode === 'personal' ? __('Na dziś nic nie masz w planie.') : __('Dziś w szkole nic nie zaplanowano.')) : __('Dziś brak wydarzeń publicznych.')" /></div>
+                <div wire:loading.class="opacity-50" wire:target="setView"><x-calendar.agenda :items="$this->today" :navigate="false" :task-actions="(bool) $this->mySchool" :postponable="$this->postponable" :empty="$this->mySchool ? ($this->mode === 'personal' ? __('Na dziś nic nie masz w planie.') : __('Dziś w szkole nic nie zaplanowano.')) : __('Dziś brak wydarzeń publicznych.')" /></div>
             </section>
 
-            {{-- 5. Public announcements --}}
-            <section id="komunikaty" class="scroll-mt-20 space-y-3" aria-labelledby="komunikaty-h">
-                <h2 id="komunikaty-h" class="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="megaphone" variant="mini" class="text-zinc-500" /> {{ $focus ? __('Komunikaty: :school', ['school' => $focus->short_name]) : __('Komunikaty') }}</h2>
-                @if ($this->announcements->isNotEmpty())
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        @foreach ($this->announcements as $a)
-                            <a href="{{ route('public.announcement', $a) }}" wire:key="a-{{ $a->id }}" data-announcement
-                               class="mci-fade-up group flex h-full flex-col gap-2 rounded-mci border border-zinc-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-zinc-700 dark:bg-zinc-800/70">
-                                <div class="flex items-center gap-2 text-xs text-zinc-500">
-                                    @if ($a->isPinned())
-                                        <flux:icon name="bookmark" variant="micro" class="text-primary" />
-                                    @endif
-                                    @unless ($sole)
-                                        <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ $a->school->short_name }}</span> ·
-                                    @endunless
-                                    <span>{{ $a->published_at->translatedFormat('j M') }}</span>
-                                    @if ($a->priority !== \App\Enums\AnnouncementPriority::Normal)
-                                        <flux:badge size="sm" :color="$a->priority->color()" class="ms-auto">{{ $a->priority->label() }}</flux:badge>
-                                    @endif
-                                </div>
-                                <div class="line-clamp-2 font-semibold text-zinc-900 group-hover:text-primary dark:text-white">{{ $a->title }}</div>
-                                <p class="line-clamp-3 text-sm text-zinc-500 dark:text-zinc-400">{{ $excerpt($a->body, 180) }}</p>
-                            </a>
-                        @endforeach
-                    </div>
-                @else
-                    <div class="flex items-center gap-3 rounded-mci border border-dashed border-zinc-300 bg-white px-5 py-4 text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/50">
-                        <flux:icon name="megaphone" variant="mini" class="text-zinc-400" /> {{ __('Brak komunikatów publicznych.') }}
-                    </div>
-                @endif
-            </section>
             </div>
 
-            <section id="kalendarz" class="{{ $card }} scroll-mt-20 min-w-0 xl:col-span-5" aria-label="{{ __('Kalendarz') }}" data-public-calendar>
+            <div class="min-w-0 space-y-6 xl:col-span-4">
+            @if ($this->announcements->isNotEmpty())
+                <section id="komunikaty" class="{{ $card }} scroll-mt-20 min-w-0" aria-labelledby="komunikaty-h" data-home-announcements>
+                    <h2 id="komunikaty-h" class="mb-2 flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="megaphone" variant="mini" class="text-zinc-500" /> {{ $focus ? __('Komunikaty: :school', ['school' => $focus->short_name]) : __('Komunikaty') }}</h2>
+                    <ul class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        @foreach ($this->announcements->take(4) as $a)
+                            <li wire:key="a-{{ $a->id }}">
+                                <a href="{{ route('public.announcement', $a) }}" class="group block py-2.5" data-announcement>
+                                    <span class="flex items-center gap-2 text-xs text-zinc-500">
+                                        @if ($a->isPinned())<flux:icon name="bookmark" variant="micro" class="text-primary" />@endif
+                                        @unless ($sole)<span class="font-medium text-zinc-700 dark:text-zinc-300">{{ $a->school->short_name }}</span> ·@endunless
+                                        <span>{{ $a->published_at->translatedFormat('j M') }}</span>
+                                        @if ($a->priority !== \App\Enums\AnnouncementPriority::Normal)
+                                            <flux:badge size="sm" :color="$a->priority->color()" class="ms-auto">{{ $a->priority->label() }}</flux:badge>
+                                        @endif
+                                    </span>
+                                    <span class="mt-0.5 line-clamp-2 block font-medium text-zinc-900 group-hover:text-primary dark:text-white">{{ $a->title }}</span>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
+            <section id="kalendarz" class="{{ $card }} scroll-mt-20 min-w-0" aria-label="{{ __('Kalendarz') }}" data-public-calendar>
                 <x-calendar.month :month="$currentMonth" :days="$this->monthDays" :navigate="false" compact dots>
                     <x-slot:actions>
                         <span class="text-xs text-zinc-500">{{ $this->mySchool ? ($this->mode === 'personal' ? __('Twoje sprawy') : __('Cała szkoła')) : __('Wydarzenia publiczne') }}</span>
                     </x-slot:actions>
                 </x-calendar.month>
             </section>
+            @if ($this->myProjects->isNotEmpty())
+                <section class="{{ $card }} min-w-0" aria-labelledby="moje-projekty-h" data-my-projects>
+                    <h2 id="moje-projekty-h" class="mb-2 flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-white"><flux:icon name="rectangle-stack" variant="mini" class="text-violet-500" /> {{ __('Moje projekty') }}</h2>
+                    <ul class="space-y-3">
+                        @foreach ($this->myProjects as $project)
+                            @php($pct = $project->progress()['percent'])
+                            @php($next = $project->milestones->whereNull('completed_at')->whereNotNull('due_at')->sortBy('due_at')->first())
+                            <li wire:key="mp-{{ $project->id }}">
+                                <a href="{{ route('projects.show', $project) }}" class="group block" data-my-project>
+                                    <span class="flex items-center justify-between gap-2">
+                                        <span class="truncate font-medium text-zinc-900 group-hover:text-primary dark:text-white">{{ $project->name }}</span>
+                                        <span class="shrink-0 text-xs tabular-nums text-zinc-500">{{ $pct }}%</span>
+                                    </span>
+                                    <span class="mt-1 block h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"><span class="block h-full rounded-full bg-violet-500" style="width: {{ $pct }}%"></span></span>
+                                    @if ($next)
+                                        <span class="mt-1 block truncate text-xs text-zinc-500">{{ __('Następny: :title, :date', ['title' => $next->title, 'date' => $next->due_at->translatedFormat('j M')]) }}</span>
+                                    @endif
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
+            </div>
         </div>
 
         {{-- 6. Public projects stretched over time --}}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\FlowFileController;
 use App\Http\Controllers\InvitePosterController;
 use App\Http\Controllers\JoinController;
 use App\Http\Controllers\MediaController;
@@ -17,6 +18,7 @@ use App\Livewire\Catalog;
 use App\Livewire\Communication;
 use App\Livewire\Dashboard;
 use App\Livewire\Events;
+use App\Livewire\Flows;
 use App\Livewire\Groups;
 use App\Livewire\Invites;
 use App\Livewire\Projects;
@@ -111,6 +113,16 @@ Route::middleware('auth')->group(function () {
         Route::livewire('/administracja/szkola/obiegi', Workflows\Templates::class)->name('admin.workflows');
         Route::livewire('/administracja/szkola/obiegi/nowy', Workflows\TemplateEdit::class)->name('admin.workflows.create');
         Route::livewire('/administracja/szkola/obiegi/{template}', Workflows\TemplateEdit::class)->whereNumber('template')->name('admin.workflows.edit');
+    });
+
+    Route::middleware('feature:tasks.flows')->group(function () {
+        Route::livewire('/obiegi-dokumentow', Flows\Index::class)->name('flows.index');
+        Route::livewire('/obiegi-dokumentow/nowy', Flows\Create::class)->name('flows.create');
+        Route::livewire('/obiegi-dokumentow/szablony', Flows\Templates::class)->name('flows.templates');
+        Route::livewire('/obiegi-dokumentow/szablony/{template}', Flows\Create::class)->whereNumber('template')->name('flows.templates.edit');
+        Route::livewire('/obiegi-dokumentow/jak-to-dziala', Flows\Guide::class)->name('flows.guide');
+        Route::livewire('/obiegi-dokumentow/{flow}', Flows\Show::class)->whereNumber('flow')->name('flows.show');
+        Route::get('/obiegi-dokumentow/{flow}/pliki/{file}', FlowFileController::class)->whereNumber(['flow', 'file'])->name('flows.file');
     });
 
     Route::middleware('feature:projects')->group(function () {

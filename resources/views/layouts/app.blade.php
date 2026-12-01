@@ -27,6 +27,8 @@
         @php($showTasks = $school && $features->enabled(\App\Enums\Feature::Tasks))
         @php($showWorkflows = $school && $features->enabled(\App\Enums\Feature::Workflows))
         @php($showProjects = $school && $features->enabled(\App\Enums\Feature::Projects))
+        @php($showFlows = $school && $features->enabled(\App\Enums\Feature::Flows))
+        @php($myFlowSteps = $showFlows ? \App\Models\FlowStep::query()->where('status', 'active')->whereIn('assignee', \App\Models\FlowStep::keysFor($user, $school->id))->whereHas('flow', fn ($f) => $f->where('school_id', $school->id)->where('status', 'in_progress'))->count() : 0)
         @php($showInvites = $school && $features->enabled(\App\Enums\Feature::Invites) && $user->can('viewAny', \App\Models\Invite::class))
         @php($schoolAdmin = $school && ($user->can('users.manage') || $user->can('settings.manage') || $user->can('audit.view') || $user->can('categories.manage') || ($user->can('workflows.manage') && $showWorkflows)))
 
@@ -55,15 +57,20 @@
 
             @if ($showTasks || $showWorkflows || $showProjects)
                 <x-app.nav-section key="work" :heading="__('Praca')" icon="briefcase" :badge="($openTasks + $pendingDecisions) ?: null"
-                                   :active="request()->routeIs('tasks.*', 'workflows.*', 'projects.*')">
+                                   :active="request()->routeIs('tasks.*', 'workflows.*', 'projects.*', 'flows.*')">
                     @if ($showTasks)
                         <flux:sidebar.item icon="check-circle" :href="route('tasks.index')" :current="request()->routeIs('tasks.*')" :badge="$openTasks ?: null" wire:navigate>
                             {{ __('Zadania') }}
                         </flux:sidebar.item>
                     @endif
+                    @if ($showFlows)
+                        <flux:sidebar.item icon="document-duplicate" :href="route('flows.index')" :current="request()->routeIs('flows.*')" :badge="$myFlowSteps ?: null" wire:navigate data-nav-flows>
+                            {{ __('Obiegi dokumentów') }}
+                        </flux:sidebar.item>
+                    @endif
                     @if ($showWorkflows)
                         <flux:sidebar.item icon="clipboard-document-check" :href="route('workflows.index')" :current="request()->routeIs('workflows.*')" :badge="$pendingDecisions ?: null" wire:navigate>
-                            {{ __('Obiegi') }}
+                            {{ __('Wnioski') }}
                         </flux:sidebar.item>
                     @endif
                     @if ($showProjects)

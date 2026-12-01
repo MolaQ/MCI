@@ -1,6 +1,9 @@
 <div class="space-y-6">
     <x-ui.page-header :title="__('Grupy')" :subtitle="__('Zespoły, do których trafiają ogłoszenia, alarmy i zadania.')">
         <x-slot:actions>
+            @can('createPrivate', \App\Models\Group::class)
+                <flux:button icon="lock-closed" :href="route('groups.create', ['prywatna' => 1])" wire:navigate data-new-private-group>{{ __('Grupa prywatna') }}</flux:button>
+            @endcan
             @can('create', \App\Models\Group::class)
                 <flux:button variant="primary" icon="plus" :href="route('groups.create')" wire:navigate>{{ __('Nowa grupa') }}</flux:button>
             @endcan
@@ -23,7 +26,9 @@
                class="group block rounded-mci border border-zinc-200 bg-white p-4 transition hover:border-primary dark:border-zinc-700 dark:bg-zinc-900">
                 <div class="flex items-start justify-between gap-3">
                     <x-app.group-chip :group="$group" />
-                    @if (in_array($group->id, $this->myGroupIds, true))
+                    @if ($group->is_private)
+                        <flux:badge size="sm" color="violet" icon="lock-closed">{{ __('Prywatna') }}</flux:badge>
+                    @elseif (in_array($group->id, $this->myGroupIds, true))
                         <flux:badge size="sm" color="green">{{ __('Należysz') }}</flux:badge>
                     @elseif ($group->membership_mode === \App\Enums\MembershipMode::Open)
                         <flux:badge size="sm">{{ __('Otwarta') }}</flux:badge>

@@ -6,6 +6,8 @@ use App\Enums\Feature;
 use App\Enums\Role;
 use App\Models\Announcement;
 use App\Models\Event;
+use App\Models\Flow;
+use App\Models\FlowTemplate;
 use App\Models\Group;
 use App\Models\Invite;
 use App\Models\Project;
@@ -69,6 +71,8 @@ class AppServiceProvider extends ServiceProvider
             'workflow_action' => WorkflowAction::class,
             'project' => Project::class,
             'project_milestone' => ProjectMilestone::class,
+            'flow' => Flow::class,
+            'flow_template' => FlowTemplate::class,
         ]);
 
         // Site admins and school admins pass every *permission* check (dotted

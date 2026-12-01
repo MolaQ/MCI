@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 /**
@@ -24,6 +25,7 @@ use Illuminate\Support\Str;
  * @property TaxonomyTerm $type
  * @property MembershipMode $membership_mode
  * @property bool $is_system
+ * @property bool $is_private
  */
 class Group extends Model
 {
@@ -39,6 +41,7 @@ class Group extends Model
         'description',
         'color',
         'is_system',
+        'is_private',
         'membership_mode',
         'created_by',
     ];
@@ -49,11 +52,25 @@ class Group extends Model
             'type' => AsTaxonomyTerm::class.':group_type',
             'membership_mode' => MembershipMode::class,
             'is_system' => 'boolean',
+            'is_private' => 'boolean',
         ];
     }
 
     protected static function booted(): void
     {
+        // A private group exists only for its members: for anyone else signed
+        // in (head teachers and administrators included) it is not in any
+        // list, search, count or URL. Code without a signed-in person
+        // (queue, scheduler, console) sees every group.
+        static::addGlobalScope('private', function (Builder $query) {
+            if (! Auth::check()) {
+                return;
+            }
+            $userId = Auth::id();
+            $query->where(fn (Builder $w) => $w->where('groups.is_private', false)
+                ->orWhereIn('groups.id', fn ($s) => $s->select('group_id')->from('group_user')->where('user_id', $userId)));
+        });
+
         static::creating(function (Group $group) {
             $group->school_id ??= app(CurrentSchool::class)->id();
             $group->slug ??= static::uniqueSlug($group->name, $group->school_id);
@@ -66,7 +83,7 @@ class Group extends Model
         $slug = $base;
         $i = 2;
 
-        while (static::withTrashed()->where('school_id', $schoolId)->where('slug', $slug)->exists()) {
+        while (static::withTrashed()->withoutGlobalScope('private')->where('school_id', $schoolId)->where('slug', $slug)->exists()) {
             $slug = "{$base}-{$i}";
             $i++;
         }

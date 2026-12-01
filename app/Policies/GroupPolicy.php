@@ -24,6 +24,10 @@ class GroupPolicy
 
     public function view(User $actor, Group $group): bool
     {
+        if ($group->is_private) {
+            return $this->inActiveSchool($group) && $group->members()->whereKey($actor->id)->exists();
+        }
+
         return $this->inActiveSchool($group) && (
             $actor->can(Permission::GroupsManage->value)
             || $group->membership_mode === MembershipMode::Open
@@ -36,15 +40,23 @@ class GroupPolicy
         return app(CurrentSchool::class)->id() !== null && $actor->can(Permission::GroupsManage->value);
     }
 
+    /** Anyone in the school may start a private group; they lead it. */
+    public function createPrivate(User $actor): bool
+    {
+        return app(CurrentSchool::class)->id() !== null;
+    }
+
+    /** A private group answers only to its leaders, never to school-wide permissions. */
     public function update(User $actor, Group $group): bool
     {
         return $this->inActiveSchool($group)
-            && ($actor->can(Permission::GroupsManage->value) || $actor->leadsGroup($group));
+            && ($group->is_private ? $actor->leadsGroup($group) : ($actor->can(Permission::GroupsManage->value) || $actor->leadsGroup($group)));
     }
 
     public function delete(User $actor, Group $group): bool
     {
-        return $this->inActiveSchool($group) && ! $group->is_system && $actor->can(Permission::GroupsManage->value);
+        return $this->inActiveSchool($group) && ! $group->is_system
+            && ($group->is_private ? $actor->leadsGroup($group) : $actor->can(Permission::GroupsManage->value));
     }
 
     public function manageMembers(User $actor, Group $group): bool
@@ -57,7 +69,8 @@ class GroupPolicy
      */
     public function manageLeaders(User $actor, Group $group): bool
     {
-        return $this->inActiveSchool($group) && $actor->can(Permission::GroupsManage->value);
+        return $this->inActiveSchool($group)
+            && ($group->is_private ? $actor->leadsGroup($group) : $actor->can(Permission::GroupsManage->value));
     }
 
     /**
@@ -66,6 +79,9 @@ class GroupPolicy
     public function invite(User $actor, Group $group): bool
     {
         return $this->inActiveSchool($group)
+            // Invite links would expose a private group to whoever manages
+            // invitations; its leaders add members directly instead.
+            && ! $group->is_private
             && ($actor->can(Permission::InvitesCreate->value) || $actor->leadsGroup($group));
     }
 

@@ -3,9 +3,12 @@
 namespace Database\Seeders;
 
 use App\Domain\Communication\Actions\PublishAnnouncement;
+use App\Domain\Flows\FlowEngine;
+use App\Domain\Flows\SampleTemplates;
 use App\Domain\Invites\Actions\CreateInvite;
 use App\Domain\Projects\Actions\ManageMilestones;
 use App\Domain\Projects\Actions\SaveProject;
+use App\Domain\Tasks\Actions\ChangeTaskStatus;
 use App\Domain\Tasks\Actions\SaveTask;
 use App\Domain\Workflows\Actions\DecideRequest;
 use App\Domain\Workflows\Actions\ManageTemplates;
@@ -13,8 +16,10 @@ use App\Domain\Workflows\Actions\SubmitRequest;
 use App\Enums\GroupRole;
 use App\Enums\GroupType;
 use App\Enums\Role;
+use App\Enums\TaskStatus;
 use App\Models\Announcement;
 use App\Models\Event;
+use App\Models\Flow;
 use App\Models\Group;
 use App\Models\Invite;
 use App\Models\Project;
@@ -129,6 +134,8 @@ class DemoSeeder extends Seeder
         $this->workflows($school, $coordinators->first(), $teacherUsers);
         $this->projects($school, $partner, $coordinators->first(), $teacherUsers, $teachers);
         $this->invites($school, $coordinators->first(), $teachers, $tutors);
+        $this->flows($school, $coordinators->first(), $teacherUsers);
+        $this->systemTest($school, $coordinators->first(), $teacherUsers);
 
         $this->command?->info('Demo data: 70 staff in '.$school->short_name.($partner ? ', partner school '.$partner->short_name.' with 3 shared teachers.' : ' (single school, every module).'));
     }
@@ -398,6 +405,60 @@ class DemoSeeder extends Seeder
             }
         }
         $current->set(null);
+    }
+
+    /** Step 9B: a document flow in its second stage, with a file, plus the sample templates. */
+    private function flows(School $school, User $coordinator, $teachers): void
+    {
+        if (Flow::query()->where('school_id', $school->id)->exists() || $teachers->count() < 3) {
+            return;
+        }
+        [$psych, $homeroom] = [$teachers[2], $teachers[3] ?? $teachers[1]];
+        app(CurrentSchool::class)->set($school, $psych);
+        $template = SampleTemplates::install('opinion', $psych, $school);
+        SampleTemplates::install('open_day', $coordinator, $school);
+
+        $who = [$homeroom->id, $psych->id, $psych->id, $coordinator->id];
+        $steps = collect($template->steps)->map(fn ($s, $i) => array_merge($s, ['assignee' => 'user:'.($who[$i] ?? $psych->id)]))->all();
+        $flow = app(FlowEngine::class)->create($psych, $school, ['title' => 'Opinia do poradni — uczeń klasy 2b', 'template_id' => $template->id], $steps);
+
+        $first = $flow->steps()->first();
+        app(CurrentSchool::class)->set($school, $homeroom);
+        app(ChangeTaskStatus::class)->handle($homeroom, Task::query()->findOrFail($first->task_id), TaskStatus::Done);
+        app(CurrentSchool::class)->set(null);
+    }
+
+    /**
+     * "Testy systemu SOWA" as a running flow: the first stage shows what a
+     * finished check looks like (every point ticked, step done), the second
+     * one a check in progress (some points ticked, one left).
+     */
+    private function systemTest(School $school, User $coordinator, $teachers): void
+    {
+        $title = 'Testy systemu SOWA — przykład';
+        if (Flow::query()->where('school_id', $school->id)->where('title', $title)->exists() || $teachers->count() < 4) {
+            return;
+        }
+        app(CurrentSchool::class)->set($school, $coordinator);
+        $template = SampleTemplates::install('system_test', $coordinator, $school);
+        $testers = [$teachers[0], $teachers[1], $teachers[3]];
+        $steps = collect($template->steps)->map(fn ($s, $i) => array_merge($s, ['assignee' => 'user:'.($s['stage'] === 4 ? $coordinator->id : $testers[$i % 3]->id)]))->all();
+        $flow = app(FlowEngine::class)->create($coordinator, $school, ['title' => $title, 'template_id' => $template->id], $steps);
+
+        // Stage 1: every tester ticks all points and marks the step done.
+        foreach ($flow->steps()->where('stage', 1)->get() as $step) {
+            $tester = User::query()->find((int) substr($step->assignee, 5));
+            app(CurrentSchool::class)->set($school, $tester);
+            $task = Task::query()->findOrFail($step->task_id);
+            $task->checklist()->update(['is_done' => true, 'done_by' => $tester->id, 'done_at' => now()]);
+            app(ChangeTaskStatus::class)->handle($tester, $task, TaskStatus::Done);
+        }
+        // Stage 2: one check in progress, the last point still open.
+        $step = $flow->steps()->where('stage', 2)->first();
+        $task = Task::query()->findOrFail($step->task_id);
+        $items = $task->checklist()->get();
+        $items->slice(0, $items->count() - 1)->each->update(['is_done' => true, 'done_at' => now()]);
+        app(CurrentSchool::class)->set(null);
     }
 
     private function invites(School $school, User $coordinator, ?Group $teachers, ?Group $tutors): void

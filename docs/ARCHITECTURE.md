@@ -860,3 +860,45 @@ Safety rules: one update at a time (lock), no downgrades unless explicitly allow
 - **`media`** table: `uuid`, `school_id`, `owner` morph, `collection`, `path`, `mime`, `size`, `width`, `height`, `is_public`, `position`, `uploaded_by`. Files are on the private `media` disk (`storage/app/media`) and served by `MediaController` at `/media/{uuid}.webp`: public items (system/school logos, covers of public events, images of public posts) to anyone with year-long immutable caching; everything else only to logged-in users who can `view` the owning record (or belong to its school), otherwise 404. URLs are relative, so a wrong `APP_URL` or a sub-folder install cannot break them, and no `storage:link` is needed.
 - `ReplaceImage` is rollback-safe: the new file is stored first, the record updated, and only then the old file removed; a failed publish removes files it already wrote. Every change is in the school log / site journal.
 
+
+### What Step 9B/9C delivered (private groups, document flows)
+
+- **Private groups** (`groups.is_private`): anyone may start one and leads
+  it. A global scope on `Group` hides private groups from everyone who is
+  not a member (management and admins included); without a signed-in user
+  (queue, scheduler) nothing is filtered. No school-journal entries.
+  `TaskPolicy::manages()` gives managers no oversight of tasks assigned to a
+  private group.
+- **Obiegi dokumentów** (`Feature::Flows` = `tasks.flows`, routes
+  `/obiegi-dokumentow`): `flow_templates` (anyone writes; shared or private;
+  "who" may be empty in a template), `flows` (owner, optional `event_id` =
+  event preparation plan), `flow_steps` (stage, assignee key `user:`/`group:`/
+  `role:`, due days, checklist) and `flow_files` (every version kept, with
+  author and step, on the private `local` disk, served by
+  `FlowFileController` after `FlowPolicy::view`).
+- `App\Domain\Flows\FlowEngine`: steps of the lowest unfinished stage run in
+  parallel; each active step is a task (`tasks.flow_step_id`) with its
+  checklist, so it shows in To-Do, calendar and reminders. `Task::booted`
+  calls `taskStatusChanged()`: done → step done, cancelled → skipped; the
+  next stage starts when nothing of the current one is open; after the last
+  stage the flow completes and the owner is notified. Owner: add / skip
+  steps, cancel.
+- Visibility: owner and the people a step is for, nobody else (no
+  management oversight; flow tasks are excluded from `manages()` too).
+- The approval module (Step 6) is now labelled "Wnioski" in the UI.
+- **Plan of the day carries unfinished tasks over**: in "Moje", an open
+  task whose day has passed is no longer shown on that day; it appears on
+  today's plan marked "Niezrobione · Przeniesione z …" until it is done or
+  moved. Quick actions on the plan: ✓ done, and "Przesuń" (jutro,
+  pojutrze, poniedziałek, za tydzień) via `PostponeTask`, allowed only to
+  people who may edit the task (a task from someone else keeps the
+  deadline its author set). No import from Teams: SOWA replaces it.
+- **Front page for a signed-in person**: "Czeka na Ciebie" (decisions I
+  owe, my requests returned for correction, my active flow steps, flows I
+  lead stuck past a step deadline) above the plan of the day; on the
+  right, announcements only when there are any, a compact month and "Moje
+  projekty" (running or paused projects I take part in, with progress and
+  the next milestone).
+- Sample template "Testy systemu SOWA" (guide page): a test plan as a
+  flow; the demo data has a running example with a finished and an
+  in-progress stage.

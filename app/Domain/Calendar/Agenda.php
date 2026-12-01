@@ -65,14 +65,29 @@ class Agenda
         }
 
         if ($mode === 'personal' && $on(Feature::Tasks)) {
-            $items = $items->merge(Task::query()->assignedTo($user)->open()
-                ->where('tasks.school_id', $school->id)
-                ->whereBetween('tasks.due_at', [$from, $to])
+            // An unfinished task does not stay behind on its old day: it moves
+            // onto today (marked as carried over) until it is done or postponed.
+            $today = CarbonImmutable::now()->startOfDay();
+            $tasks = Task::query()->assignedTo($user)->open()->where('tasks.school_id', $school->id);
+
+            $items = $items->merge((clone $tasks)
+                ->whereBetween('tasks.due_at', [$from->max($today), $to])
                 ->get()->map(fn (Task $t) => new CalendarItem(
                     kind: 'task', title: $t->title, start: $t->due_at->toImmutable(), allDay: (bool) $t->all_day || $t->due_at->format('H:i') === '23:59',
                     url: route('tasks.show', $t), icon: 'check-circle', tone: $t->isOverdue() ? 'red' : 'amber',
                     meta: __('Zadanie'), alert: $t->isOverdue(), source: 'task:'.$t->id,
                 )));
+
+            if ($from->lessThanOrEqualTo($today->endOfDay()) && $to->greaterThanOrEqualTo($today)) {
+                $items = $items->merge((clone $tasks)->where('tasks.due_at', '<', $today)
+                    ->orderBy('tasks.due_at')->limit(50)->get()
+                    ->map(fn (Task $t) => new CalendarItem(
+                        kind: 'task', title: $t->title, start: $today, allDay: true,
+                        url: route('tasks.show', $t), icon: 'arrow-uturn-right', tone: 'red',
+                        meta: __('Przeniesione z :date', ['date' => $t->due_at->translatedFormat('j M')]),
+                        alert: true, source: 'task:'.$t->id, carried: true,
+                    )));
+            }
         }
 
         if ($on(Feature::Projects)) {

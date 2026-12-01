@@ -34,7 +34,7 @@ class SubmitRequest
     public function handle(User $actor, School $school, WorkflowTemplate $template, string $title, array $data, array $images = []): WorkflowRequest
     {
         if (app(Features::class)->disabled(Feature::Workflows, $school)) {
-            throw new AuthorizationException(__('Obiegi są wyłączone w tej szkole.'));
+            throw new AuthorizationException(__('Wnioski są wyłączone w tej szkole.'));
         }
         if (! $actor->belongsToSchool($school)) {
             throw new AuthorizationException(__('Nie należysz do tej szkoły.'));

@@ -33,6 +33,7 @@ enum Feature: string
     case TaskTeams = 'tasks.teams';
     case TaskReminders = 'tasks.reminders';
     case TaskAttachments = 'tasks.attachments';
+    case Flows = 'tasks.flows';
 
     // Workflow (Step 6)
     case Workflows = 'workflows';
@@ -83,7 +84,7 @@ enum Feature: string
             self::Announcements, self::Mentions, self::AnnouncementImages, self::AnnouncementConfirmation,
             self::AnnouncementScheduling, self::PublicAnnouncements, self::WebPush => 'communication',
             self::Events, self::PublicEvents, self::EventCovers, self::EventIcs, self::SchoolEventCategories => 'events',
-            self::Tasks, self::TaskTeams, self::TaskReminders, self::TaskAttachments => 'tasks',
+            self::Tasks, self::TaskTeams, self::TaskReminders, self::TaskAttachments, self::Flows => 'tasks',
             self::Workflows, self::WorkflowSystemTemplates, self::WorkflowCrossSchool, self::WorkflowTasks => 'workflows',
             self::Projects, self::ProjectCrossSchool, self::ProjectReminders, self::ProjectCovers => 'projects',
             self::PublicFront, self::PublicOffers, self::TvMode => 'public',
@@ -99,7 +100,7 @@ enum Feature: string
             self::Mentions, self::AnnouncementImages, self::AnnouncementConfirmation,
             self::AnnouncementScheduling, self::PublicAnnouncements => self::Announcements,
             self::PublicEvents, self::EventCovers, self::EventIcs, self::SchoolEventCategories => self::Events,
-            self::TaskTeams, self::TaskReminders, self::TaskAttachments => self::Tasks,
+            self::TaskTeams, self::TaskReminders, self::TaskAttachments, self::Flows => self::Tasks,
             self::WorkflowSystemTemplates, self::WorkflowCrossSchool, self::WorkflowTasks => self::Workflows,
             self::ProjectCrossSchool, self::ProjectReminders, self::ProjectCovers => self::Projects,
             self::PublicOffers => self::PublicFront,

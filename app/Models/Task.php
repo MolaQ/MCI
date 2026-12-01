@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Communication\Audience;
+use App\Domain\Flows\FlowEngine;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use Database\Factories\TaskFactory;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Personal To-Do or a task assigned to people, groups (teams) or roles of
@@ -30,7 +32,7 @@ class Task extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'school_id', 'event_id', 'workflow_request_id', 'project_id', 'project_milestone_id', 'created_by', 'title', 'description', 'is_personal', 'priority', 'status',
+        'school_id', 'event_id', 'workflow_request_id', 'flow_step_id', 'project_id', 'project_milestone_id', 'created_by', 'title', 'description', 'is_personal', 'priority', 'status',
         'due_at', 'all_day', 'remind_before_minutes', 'completed_at', 'completed_by', 'position',
     ];
 
@@ -47,9 +49,27 @@ class Task extends Model
         ];
     }
 
+    /**
+     * A task made for a flow step drives the step: done finishes it,
+     * cancelled skips it, and the flow moves on when the stage is over.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Task $task) {
+            if ($task->flow_step_id && $task->wasChanged('status')) {
+                app(FlowEngine::class)->taskStatusChanged($task);
+            }
+        });
+    }
+
     public function school(): BelongsTo
     {
         return $this->belongsTo(School::class);
+    }
+
+    public function flowStep(): BelongsTo
+    {
+        return $this->belongsTo(FlowStep::class);
     }
 
     public function creator(): BelongsTo
@@ -150,6 +170,18 @@ class Task extends Model
         $keys ??= $this->assignees()->get()->map->key()->all();
 
         return $keys ? Audience::fromKeys($keys)->resolve($this->school) : collect();
+    }
+
+    /**
+     * Work of a private group or a step of a document flow: it stays with
+     * the people involved, so it is kept out of the school journal and of
+     * management oversight.
+     */
+    public function isConfidential(): bool
+    {
+        return $this->flow_step_id !== null
+            || DB::table('task_assignees')->join('groups', 'groups.id', '=', 'task_assignees.group_id')
+                ->where('task_assignees.task_id', $this->id)->where('groups.is_private', true)->exists();
     }
 
     public function isOverdue(): bool
