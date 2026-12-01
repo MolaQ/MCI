@@ -7,13 +7,18 @@ use App\Domain\Tasks\Actions\ChangeTaskStatus;
 use App\Domain\Tasks\Actions\PostponeTask;
 use App\Enums\AnnouncementPriority;
 use App\Enums\Feature;
+use App\Enums\ProjectStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaxonomyKind;
+use App\Enums\WorkflowStatus;
 use App\Models\Announcement;
 use App\Models\Event;
+use App\Models\FlowStep;
+use App\Models\Project;
 use App\Models\School;
 use App\Models\Task;
 use App\Models\TaxonomyTerm;
+use App\Models\WorkflowRequest;
 use App\Support\CurrentSchool;
 use App\Support\Features;
 use App\Support\Mentions;
@@ -194,6 +199,73 @@ class Home extends Component
         $postpone->handle(Auth::user(), $task, $day);
         $this->refreshPlan();
         Flux::toast(text: __('Przesunięto na :date.', ['date' => $day->translatedFormat('l, j M')]));
+    }
+
+    /**
+     * "Czeka na Ciebie": what is held up on this person — decisions they
+     * owe, their requests returned for correction, flow steps that are
+     * theirs now, and flows they lead that are stuck past a deadline.
+     *
+     * @return Collection<int, array{icon: string, kind: string, title: string, meta: string, url: string, late: bool}>
+     */
+    #[Computed]
+    public function waiting(): Collection
+    {
+        $school = $this->mySchool;
+        if (! $school) {
+            return collect();
+        }
+        $user = Auth::user();
+        $on = fn (Feature $f) => app(Features::class)->enabled($f, $school);
+        $out = collect();
+
+        if ($on(Feature::Workflows)) {
+            foreach (WorkflowRequest::query()->awaitingDecisionBy($user)->where('workflow_requests.school_id', $school->id)->with('requester:id,first_name,last_name')->limit(10)->get() as $r) {
+                $out->push(['icon' => 'hand-raised', 'kind' => __('Twoja decyzja'), 'title' => $r->title,
+                    'meta' => trim(($r->requester?->name ?? '').($r->stage_due_at ? ' · '.__('do :date', ['date' => $r->stage_due_at->translatedFormat('j M')]) : '')),
+                    'url' => route('workflows.show', $r), 'late' => $r->isOverdue()]);
+            }
+            foreach (WorkflowRequest::query()->where('requester_id', $user->id)->where('school_id', $school->id)->where('status', WorkflowStatus::Returned->value)->limit(5)->get() as $r) {
+                $out->push(['icon' => 'arrow-uturn-left', 'kind' => __('Wniosek do poprawy'), 'title' => $r->title,
+                    'meta' => __('wrócił :when', ['when' => $r->updated_at->diffForHumans()]), 'url' => route('workflows.show', $r), 'late' => false]);
+            }
+        }
+
+        if ($on(Feature::Flows)) {
+            $mine = FlowStep::query()->where('status', 'active')->whereIn('assignee', FlowStep::keysFor($user, $school->id))
+                ->whereHas('flow', fn ($f) => $f->where('school_id', $school->id)->where('status', 'in_progress'))
+                ->with('flow:id,title')->limit(10)->get();
+            foreach ($mine as $step) {
+                $due = $step->dueAt();
+                $out->push(['icon' => 'document-duplicate', 'kind' => __('Twój krok w obiegu'), 'title' => $step->flow->title.': '.$step->name,
+                    'meta' => $due ? __('do :date', ['date' => $due->translatedFormat('j M')]) : __('bez terminu'),
+                    'url' => route('flows.show', $step->flow_id), 'late' => $due?->isPast() ?? false]);
+            }
+            $stuck = FlowStep::query()->where('status', 'active')->whereNotNull('due_days')->whereNotIn('id', $mine->modelKeys())
+                ->whereHas('flow', fn ($f) => $f->where('school_id', $school->id)->where('status', 'in_progress')->where('owner_id', $user->id))
+                ->with('flow:id,title')->get()->filter(fn ($s) => $s->dueAt()?->isPast())->take(5);
+            foreach ($stuck as $step) {
+                $out->push(['icon' => 'exclamation-triangle', 'kind' => __('Obieg utknął'), 'title' => $step->flow->title.': '.$step->name,
+                    'meta' => __(':who · termin minął :date', ['who' => $step->assigneeLabel(), 'date' => $step->dueAt()->translatedFormat('j M')]),
+                    'url' => route('flows.show', $step->flow_id), 'late' => true]);
+            }
+        }
+
+        return $out->sortByDesc('late')->values();
+    }
+
+    /** Running projects this person takes part in: quick links on the front page. */
+    #[Computed]
+    public function myProjects(): Collection
+    {
+        $school = $this->mySchool;
+        if (! $school || app(Features::class)->disabled(Feature::Projects, $school)) {
+            return collect();
+        }
+
+        return Project::query()->inSchools([$school->id])->involving(Auth::user())
+            ->whereIn('projects.status', [ProjectStatus::InProgress->value, ProjectStatus::OnHold->value])
+            ->with('milestones:id,project_id,completed_at,due_at,title')->reorder()->orderBy('projects.ends_on')->limit(6)->get();
     }
 
     private function refreshPlan(): void

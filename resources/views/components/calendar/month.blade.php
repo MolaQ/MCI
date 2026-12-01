@@ -41,19 +41,21 @@
                     @php($inMonth = $d->isSameMonth($month))
                     <button type="button" x-on:click="sel = @js($key)" data-day="{{ $key }}"
                         :class="sel === @js($key) ? 'ring-2 ring-inset ring-primary/60 z-10' : ''"
-                        @class(['relative flex flex-col items-stretch gap-1 p-1.5 text-start transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:p-2',
-                                $dots ? 'min-h-12 sm:min-h-16' : ($compact ? 'min-h-14 sm:min-h-20' : 'min-h-14 sm:min-h-24 xl:min-h-28'),
+                        @class(['relative flex text-start transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary',
+                                $dots ? 'h-10 items-center justify-center p-1' : 'flex-col items-stretch gap-1 p-1.5 sm:p-2',
+                                $dots ? '' : ($compact ? 'min-h-14 sm:min-h-20' : 'min-h-14 sm:min-h-24 xl:min-h-28'),
                                 'bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800' => $inMonth,
                                 'bg-zinc-50 text-zinc-400 dark:bg-zinc-900/60' => ! $inMonth])
                         aria-label="{{ $d->translatedFormat('j F') }}{{ $dayItems->isNotEmpty() ? ', '.trans_choice(':count pozycja|:count pozycje|:count pozycji', $dayItems->count()) : '' }}">
-                        <span @class(['flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums sm:size-7 sm:text-sm',
+                        <span @class(['flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                                      'sm:size-7 sm:text-sm' => ! $dots,
                                       'bg-primary text-primary-foreground' => $key === $today,
                                       'text-zinc-800 dark:text-zinc-100' => $key !== $today && $inMonth,
                                       'text-zinc-400 dark:text-zinc-500' => $key !== $today && ! $inMonth,
                                       'text-zinc-500 dark:text-zinc-400' => $key !== $today && $inMonth && $d->isWeekend()])>{{ $d->day }}</span>
                         @if ($dots && $dayItems->isNotEmpty())
                             @php($n = $dayItems->count())
-                            <span @class(['mt-auto flex size-5 items-center justify-center self-end rounded-full text-[0.625rem] font-bold tabular-nums sm:size-6 sm:text-xs',
+                            <span @class(['absolute end-0.5 top-0.5 flex size-4 items-center justify-center rounded-full text-[0.5625rem] font-bold tabular-nums',
                                           'bg-primary/20 text-primary dark:bg-primary/35 dark:text-white' => $n === 1,
                                           'bg-primary/45 text-zinc-900 dark:bg-primary/60 dark:text-white' => $n === 2,
                                           'bg-primary/75 text-primary-foreground' => $n === 3,

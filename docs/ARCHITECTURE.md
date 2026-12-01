@@ -893,3 +893,12 @@ Safety rules: one update at a time (lock), no downgrades unless explicitly allow
   pojutrze, poniedziałek, za tydzień) via `PostponeTask`, allowed only to
   people who may edit the task (a task from someone else keeps the
   deadline its author set). No import from Teams: SOWA replaces it.
+- **Front page for a signed-in person**: "Czeka na Ciebie" (decisions I
+  owe, my requests returned for correction, my active flow steps, flows I
+  lead stuck past a step deadline) above the plan of the day; on the
+  right, announcements only when there are any, a compact month and "Moje
+  projekty" (running or paused projects I take part in, with progress and
+  the next milestone).
+- Sample template "Testy systemu SOWA" (guide page): a test plan as a
+  flow; the demo data has a running example with a finished and an
+  in-progress stage.
