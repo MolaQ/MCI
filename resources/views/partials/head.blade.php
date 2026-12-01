@@ -17,13 +17,24 @@
 
 <style id="mci-theme">{!! $appearance->cssVariables() !!}</style>
 
+@php($userTheme = in_array(auth()->user()?->notification_prefs['theme'] ?? null, \App\Support\Appearance::THEMES, true) ? auth()->user()->notification_prefs['theme'] : null)
 <script>
-    // Apply the school's default theme until the user picks their own.
+    // The signed-in person's saved theme wins (it follows them across devices);
+    // otherwise the school's default applies until the visitor picks one.
     try {
-        if (! localStorage.getItem('flux.appearance') && @js($appearance->defaultTheme()) !== 'system') {
+        const saved = @js($userTheme);
+        if (saved) {
+            localStorage.setItem('flux.appearance', saved);
+        } else if (! localStorage.getItem('flux.appearance') && @js($appearance->defaultTheme()) !== 'system') {
             localStorage.setItem('flux.appearance', @js($appearance->defaultTheme()));
         }
     } catch (e) {}
+    window.mciTheme = (theme) => {
+        window.Flux && (window.Flux.appearance = theme);
+        @auth
+        fetch(@js(route('settings.theme')), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()), 'Accept': 'application/json' }, body: JSON.stringify({ theme }) }).catch(() => {});
+        @endauth
+    };
 </script>
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])

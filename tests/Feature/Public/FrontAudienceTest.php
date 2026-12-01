@@ -56,11 +56,11 @@ it('shows public announcements of every school to guests when there are several'
         ->assertSee('Matura próbna LO2')->assertDontSee('Dni otwarte ZSM');
 });
 
-it('sends signed-in people to their school dashboard and keeps a public preview', function () {
+it('shows signed-in people the front with their own plan of the day', function () {
     $teacher = userWithRole(Role::Teacher);
 
-    $this->actingAs($teacher)->get(route('home'))->assertRedirect(route('dashboard'));
-    $this->actingAs($teacher)->get(route('home', ['podglad' => 1]))->assertOk()->assertSee('Podgląd publiczny');
+    $this->actingAs($teacher)->get(route('home'))->assertOk()
+        ->assertSee('Plan dnia')->assertSee('Twoje sprawy')->assertSee(route('dashboard'), false);
     $this->actingAs($teacher)->get(route('dashboard'))->assertOk()->assertSee(route('home', ['podglad' => 1]), false);
 });
 

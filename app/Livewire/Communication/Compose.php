@@ -3,15 +3,15 @@
 namespace App\Livewire\Communication;
 
 use App\Domain\Communication\Actions\PublishAnnouncement;
-use App\Domain\Communication\Audience;
 use App\Domain\Communication\AudienceGuard;
 use App\Enums\AnnouncementPriority;
 use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Livewire\Concerns\WithAudiencePicker;
 use App\Livewire\Concerns\WithImageUploads;
 use App\Models\Announcement;
-use App\Models\User;
+use App\Models\Event;
 use App\Support\CurrentSchool;
 use App\Support\Features;
 use App\Support\Mentions;
@@ -30,7 +30,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 #[Title('Nowy komunikat')]
 class Compose extends Component
 {
-    use WithImageUploads;
+    use WithAudiencePicker, WithImageUploads;
 
     /** The editor uploads one finished image here; it is moved into $images. */
     public $newImage = null;
@@ -43,15 +43,6 @@ class Compose extends Component
     public string $body = '';
 
     public string $priority = 'normal';
-
-    /** @var list<string> audience keys, see App\Domain\Communication\Audience */
-    public array $audience = [];
-
-    public bool $includeSubgroups = false;
-
-    public string $peopleSearch = '';
-
-    public string $groupFilter = '';
 
     public bool $requires_confirmation = false;
 
@@ -68,6 +59,10 @@ class Compose extends Component
     #[Url(as: 'grupa', except: '')]
     public string $preselectGroup = '';
 
+    /** The event this message is about (optional); `?wydarzenie=ID` preselects it. */
+    #[Url(as: 'wydarzenie', except: '')]
+    public string $eventId = '';
+
     public function mount(AudienceGuard $guard): void
     {
         $this->authorize('create', Announcement::class);
@@ -77,16 +72,14 @@ class Compose extends Component
         }
     }
 
+    /** Upcoming (and today's) events of the school this person can see, to link the message to. */
     #[Computed]
-    public function groups()
+    public function eventOptions()
     {
-        return app(AudienceGuard::class)->targetableGroups(Auth::user());
-    }
-
-    #[Computed]
-    public function canTargetSchool(): bool
-    {
-        return app(AudienceGuard::class)->canTargetWholeSchool(Auth::user());
+        return Event::query()->visibleTo(Auth::user())
+            ->where('events.school_id', app(CurrentSchool::class)->id())
+            ->where('events.status', '!=', 'cancelled')->upcoming()
+            ->orderBy('starts_at')->limit(40)->get(['id', 'title', 'starts_at']);
     }
 
     #[Computed]
@@ -97,96 +90,9 @@ class Compose extends Component
     }
 
     #[Computed]
-    public function peopleResults()
-    {
-        if (mb_strlen(trim($this->peopleSearch)) < 2) {
-            return collect();
-        }
-
-        return User::query()->activeInSchool(app(CurrentSchool::class)->id())->active()
-            ->search($this->peopleSearch)
-            ->whereKeyNot(Auth::id())
-            ->orderBy('last_name')->limit(6)->get();
-    }
-
-    #[Computed]
-    public function selectedPeople()
-    {
-        $ids = collect($this->audience)->filter(fn ($k) => str_starts_with($k, 'user:'))->map(fn ($k) => (int) substr($k, 5));
-
-        return User::query()->whereKey($ids)->orderBy('last_name')->get();
-    }
-
-    /** Live "reaches N people" preview (mentions are added on publish). */
-    #[Computed]
-    public function reach(): int
-    {
-        try {
-            return Audience::fromKeys($this->effectiveAudience())
-                ->resolve(app(CurrentSchool::class)->required())
-                ->reject(fn ($id) => $id === Auth::id())
-                ->count();
-        } catch (ValidationException) {
-            return 0;
-        }
-    }
-
-    #[Computed]
     public function mentionsInBody(): int
     {
         return substr_count($this->body, 'data-type="mention"');
-    }
-
-    public function toggle(string $key): void
-    {
-        $this->audience = in_array($key, $this->audience, true)
-            ? array_values(array_diff($this->audience, [$key]))
-            : [...$this->audience, $key];
-
-        if ($key === 'everyone' && in_array('everyone', $this->audience, true)) {
-            // "Cała szkoła" already covers everyone else.
-            $this->audience = ['everyone'];
-        }
-    }
-
-    public function selectMyGroups(): void
-    {
-        $mine = Auth::user()->schoolGroups()->pluck('groups.id');
-        $keys = $this->groups->whereIn('id', $mine)->map(fn ($g) => 'group:'.$g->id);
-        $this->audience = collect($this->audience)->reject(fn ($k) => $k === 'everyone')->merge($keys)->unique()->values()->all();
-    }
-
-    public function addPerson(int $id): void
-    {
-        if (! in_array("user:{$id}", $this->audience, true)) {
-            $this->audience[] = "user:{$id}";
-        }
-        $this->peopleSearch = '';
-    }
-
-    public function clearAudience(): void
-    {
-        $this->audience = [];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function effectiveAudience(): array
-    {
-        if (! $this->includeSubgroups) {
-            return $this->audience;
-        }
-
-        $guard = app(AudienceGuard::class);
-
-        return array_map(function ($key) use ($guard) {
-            if (preg_match('/^group:(\d+)$/', $key, $m) && ($g = $this->groups->firstWhere('id', (int) $m[1])) && $guard->canIncludeSubgroups(Auth::user(), $g)) {
-                return 'group+:'.$m[1];
-            }
-
-            return $key;
-        }, $this->audience);
     }
 
     protected function rules(): array
@@ -198,6 +104,7 @@ class Compose extends Component
             'audience' => ['array'],
             'audience.*' => ['string', 'max:40'],
             'when' => ['required', Rule::in(['now', 'later'])],
+            'eventId' => ['nullable', 'regex:/^\d*$/'],
             'publish_at' => ['nullable', 'required_if:when,later', 'date', 'after:now'],
             'expiry' => ['nullable', Rule::in(['', '1', '7', '30'])],
             'images' => ['array', 'max:'.config('mci.media.max_post_images')],
@@ -255,6 +162,7 @@ class Compose extends Component
                 'publish_at' => $this->when === 'later' ? $publishAt : null,
                 'expires_at' => $this->expiry !== '' ? $publishAt->copy()->addDays((int) $this->expiry) : null,
                 'pinned' => $this->pinned,
+                'event_id' => $this->eventId !== '' ? (int) $this->eventId : null,
             ], $this->effectiveAudience(), $this->images);
         } catch (ValidationException $e) {
             $this->setErrorBag($e->validator->errors());

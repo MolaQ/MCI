@@ -23,7 +23,7 @@ class Announcement extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'school_id', 'author_id', 'title', 'body', 'priority', 'requires_confirmation',
+        'school_id', 'event_id', 'author_id', 'title', 'body', 'priority', 'requires_confirmation',
         'is_public', 'published_at', 'expires_at', 'pinned_until', 'recipients_count',
     ];
 
@@ -59,6 +59,12 @@ class Announcement extends Model
     {
         return $this->belongsToMany(User::class, 'announcement_recipients')
             ->withPivot(['reason', 'notified_at', 'read_at', 'confirmed_at']);
+    }
+
+    /** The event this message is about (e.g. a change during the open day). */
+    public function event(): BelongsTo
+    {
+        return $this->belongsTo(Event::class);
     }
 
     public function audience(): MorphMany

@@ -41,11 +41,46 @@
                                    :hint="__('Widoczny publicznie tylko, gdy wydarzenie jest publiczne.')" />
                 @endfeature
             </flux:card>
+
+            <flux:card class="space-y-5" data-event-audience>
+                @include('partials.audience-picker', ['heading' => __('Dla kogo?'), 'hint' => __('To wydarzenie pojawi się w widoku „Moje” tylko u tych osób. W widoku „Szkoła” widzą je wszyscy z dostępem.')])
+                <flux:text size="sm">{{ trans_choice('Dotyczy :count osoby.|Dotyczy :count osób.|Dotyczy :count osób.', $this->reach) }}</flux:text>
+            </flux:card>
+
+            <flux:card class="space-y-3" data-event-organizers>
+                <div>
+                    <flux:heading size="lg">{{ __('Organizatorzy') }}</flux:heading>
+                    <flux:text>{{ __('Osoby prowadzące. Wydarzenie zawsze jest w ich widoku „Moje”.') }}</flux:text>
+                </div>
+                <div class="relative">
+                    <flux:input wire:model.live.debounce.250ms="organizerSearch" icon="user-plus" :placeholder="__('Dodaj organizatora — wpisz imię lub nazwisko')" autocomplete="off" />
+                    @if ($this->organizerResults->isNotEmpty())
+                        <div class="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-mci border border-zinc-200 bg-white shadow-lg dark:border-zinc-600 dark:bg-zinc-800">
+                            @foreach ($this->organizerResults as $person)
+                                <button type="button" wire:key="or-{{ $person->id }}" wire:click="addOrganizer({{ $person->id }})" class="flex w-full items-center gap-3 px-3 py-2 text-start text-sm hover:bg-zinc-50 dark:hover:bg-zinc-700">
+                                    <flux:avatar size="xs" :initials="$person->initials()" />
+                                    <span class="flex-1">{{ $person->name }}</span>
+                                    <flux:icon name="plus" variant="micro" class="text-zinc-400" />
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    @foreach ($this->organizers as $person)
+                        <span wire:key="og-{{ $person->id }}" class="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 py-0.5 ps-1 pe-2 text-sm text-primary">
+                            <flux:avatar size="xs" :initials="$person->initials()" class="!size-5" />
+                            {{ $person->name }}
+                            <button type="button" wire:click="removeOrganizer({{ $person->id }})" aria-label="{{ __('Usuń :name', ['name' => $person->name]) }}"><flux:icon name="x-mark" variant="micro" /></button>
+                        </span>
+                    @endforeach
+                </div>
+            </flux:card>
         </div>
 
         <div class="space-y-6">
             <flux:card class="space-y-4">
-                <flux:heading size="lg">{{ __('Kto zobaczy?') }}</flux:heading>
+                <flux:heading size="lg">{{ __('Widoczność') }}</flux:heading>
                 <div class="space-y-2">
                     @foreach ($visibilities as $v)
                         @php($locked = $v === \App\Enums\ContentVisibility::Public && ! $canPublishPublic)

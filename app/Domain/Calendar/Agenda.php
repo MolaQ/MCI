@@ -26,7 +26,7 @@ use Illuminate\Support\Collection;
  * only). Every module is read only when its feature is on.
  *
  * Calendar modes for signed-in people:
- *  - personal ("Mój kalendarz"): school events + my task deadlines,
+ *  - personal ("Mój kalendarz"): events addressed to me or run by me + my task deadlines,
  *    milestones of my projects and my pending decisions;
  *  - school ("Kalendarz szkoły"): school events + milestones of every
  *    project of the school I may see, no personal tasks.
@@ -59,7 +59,8 @@ class Agenda
         if ($on(Feature::Events)) {
             $events = Event::query()->visibleTo($user)
                 ->where('events.school_id', $school->id)
-                ->where('events.status', '!=', 'cancelled');
+                ->where('events.status', '!=', 'cancelled')
+                ->when($mode === 'personal', fn ($q) => $q->concerning($user));
             $items = $items->merge($this->overlapping($events, $from, $to)->get()->map(fn (Event $e) => $this->event($e, route('events.show', $e))));
         }
 
@@ -70,7 +71,7 @@ class Agenda
                 ->get()->map(fn (Task $t) => new CalendarItem(
                     kind: 'task', title: $t->title, start: $t->due_at->toImmutable(), allDay: (bool) $t->all_day || $t->due_at->format('H:i') === '23:59',
                     url: route('tasks.show', $t), icon: 'check-circle', tone: $t->isOverdue() ? 'red' : 'amber',
-                    meta: __('Zadanie'), alert: $t->isOverdue(),
+                    meta: __('Zadanie'), alert: $t->isOverdue(), source: 'task:'.$t->id,
                 )));
         }
 
@@ -91,7 +92,7 @@ class Agenda
                 ->get()->map(fn (WorkflowRequest $r) => new CalendarItem(
                     kind: 'decision', title: $r->title, start: $r->stage_due_at->toImmutable(),
                     url: route('workflows.show', $r), icon: 'clipboard-document-check', tone: 'red',
-                    meta: __('Decyzja'), alert: $r->isOverdue(),
+                    meta: __('Decyzja'), alert: $r->isOverdue(), source: 'decision:'.$r->id,
                 )));
         }
 
@@ -211,7 +212,7 @@ class Agenda
         return new CalendarItem(
             kind: 'event', title: $e->title, start: $e->starts_at->toImmutable(), end: $e->ends_at?->toImmutable(),
             allDay: (bool) $e->all_day, url: $url, icon: $e->category->icon(), tone: $tone,
-            meta: collect([$e->location, $school])->filter()->implode(' · ') ?: null,
+            meta: collect([$e->location, $school])->filter()->implode(' · ') ?: null, source: 'event:'.$e->id,
         );
     }
 
@@ -220,7 +221,7 @@ class Agenda
         return new CalendarItem(
             kind: 'milestone', title: $m->title, start: $m->due_at->toImmutable(), allDay: $m->due_at->format('H:i') === '23:59', url: $url,
             icon: 'flag', tone: $m->completed_at ? 'emerald' : ($m->due_at->isPast() ? 'red' : 'emerald'),
-            meta: $m->project?->name, done: $m->completed_at !== null, alert: ! $m->completed_at && $m->due_at->isPast(),
+            meta: $m->project?->name, done: $m->completed_at !== null, alert: ! $m->completed_at && $m->due_at->isPast(), source: 'milestone:'.$m->id,
         );
     }
 

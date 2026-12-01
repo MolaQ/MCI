@@ -8,6 +8,7 @@ use App\Http\Controllers\PublicContentController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\PwaController;
 use App\Http\Controllers\SwitchSchoolController;
+use App\Http\Controllers\ThemeController;
 use App\Livewire\Admin;
 use App\Livewire\Admin\Appearance;
 use App\Livewire\Admin\AuditLog;
@@ -123,6 +124,7 @@ Route::middleware('auth')->group(function () {
 
     Route::livewire('/ustawienia/profil', Profile::class)->name('profile');
     Route::livewire('/ustawienia/powiadomienia', Settings\Notifications::class)->name('settings.notifications');
+    Route::post('/ustawienia/motyw', ThemeController::class)->middleware('throttle:30,1')->name('settings.theme');
 
     Route::livewire('/grupy', Groups\Index::class)->name('groups.index');
     Route::livewire('/grupy/nowa', Groups\Edit::class)->name('groups.create');

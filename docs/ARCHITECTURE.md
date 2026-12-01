@@ -742,6 +742,41 @@ Later / optional: students role, SMS gateway fallback, Google/Microsoft SSO, mob
 - **One school**: with a single school in the system the school switcher and school labels are hidden.
 - **Demo database**: `DemoDatabaseSeeder` fills one school (`mci.demo.single_school`) with every module: today's agenda and the month's events, urgent and pinned announcements, personal and team tasks, workflow templates and a request waiting for the demo admin, seven projects over time (three public), invites and offers.
 
+### What Step 9A delivered (one front for everyone, theme)
+
+- The front page (`Publicly\Home`) no longer sends signed-in people away:
+  guests see public content only; signed in, the plan of the day adds what
+  is meant for the person (events visible to them, their tasks, decisions,
+  milestones; a public event of their school is listed once) and the month
+  calendar shows only their own items.
+- Layout: one compact identity line with the numbers, the plan of the day
+  first (with announcements under it), the month next to it. Filters live in
+  a side panel behind a "Filtry" button with an active-filter count.
+- `x-calendar.month dots`: one numbered dot per day, darker with more items;
+  clicking a day opens its list.
+- Theme light / dark / system: `x-app.theme-switch` (public header, profile)
+  and the user menu call `window.mciTheme()`, which applies it through Flux
+  and saves it for signed-in people (`POST /ustawienia/motyw`,
+  `notification_prefs.theme`); the saved value is applied on every device.
+- "Moje / Szkoła": events have an audience (`audience_targets` with owner
+  `event`, the same keys and picker as announcements, shared through
+  `WithAudiencePicker` + `partials.audience-picker`) and organisers
+  (`event_organizers`). `Event::scopeConcerning($user)` = owner, organiser,
+  or reached by the audience (everyone, their role in the event's school,
+  their group, a parent group sent with subgroups, them by name); events
+  without audience rows predate audiences and count as the whole school.
+  `Agenda::forUser(..., 'personal')` uses it; 'school' shows every event the
+  person may see. The front has the switch (remembered as the person's
+  calendar default). Any event creator may address the whole school or any
+  group of it (no message is sent); people and groups must be in the school.
+- Announcements are short messages that need attention, not plans: the
+  front shows them in an "Uwaga" strip above the plan (unread important /
+  urgent, today's, or about an event happening today). `announcements.event_id`
+  links a message to its event (`?wydarzenie=ID` in the composer); the event
+  page lists the messages about it that the viewer received or wrote.
+- Demo switch: production values of the switched config keys are kept in
+  `mci.demo.base`, so `config:cache` taken in demo mode no longer freezes it.
+
 ### Demo mode (safe by design)
 
 Demo data never lives in the production database. `App\Support\DemoMode` defines a second connection `demo` — a copy of the main one with another database (`DB_DEMO_DATABASE`, default `<main>_demo`; for SQLite `database/demo.sqlite`). The switch is a flag file in `storage/` (outside both databases), read first thing at boot: while it exists every request, queue job and scheduled command uses the `demo` connection, a separate media folder (`storage/app/demo/media`), cache prefix and session cookie, and every page shows a yellow banner.

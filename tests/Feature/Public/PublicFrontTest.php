@@ -90,6 +90,7 @@ it('needs the public-publishing permission to make an event public', function ()
     $this->actingAs($teacher);
 
     Livewire::test(EventEdit::class)
+        ->set('audience', ['everyone'])
         ->set('title', 'Wycieczka')->set('category', 'other')
         ->set('date', now()->addDay()->format('Y-m-d'))->set('start_time', '10:00')
         ->set('visibility', 'public')
@@ -98,6 +99,7 @@ it('needs the public-publishing permission to make an event public', function ()
     expect(Event::query()->where('title', 'Wycieczka')->exists())->toBeFalse();
 
     Livewire::test(EventEdit::class)
+        ->set('audience', ['everyone'])
         ->set('title', 'Wycieczka')->set('category', 'other')
         ->set('date', now()->addDay()->format('Y-m-d'))->set('start_time', '10:00')
         ->set('visibility', 'school_only')

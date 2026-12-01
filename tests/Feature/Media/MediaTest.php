@@ -131,6 +131,7 @@ it('publishes an event cover only together with a public event', function () {
     $this->actingAs(userWithRole(Role::Coordinator));
 
     Livewire::test(EventEdit::class)
+        ->set('audience', ['everyone'])
         ->set('title', 'Dzień Otwarty')->set('category', 'open_day')
         ->set('date', now()->addWeek()->format('Y-m-d'))->set('start_time', '10:00')
         ->set('visibility', 'school_only')
