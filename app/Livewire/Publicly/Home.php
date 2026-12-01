@@ -121,7 +121,7 @@ class Home extends Component
         $items = app(Agenda::class)->forPublic($this->schoolId(), $from, $to, $this->category ?: null);
         if ($school = $this->mySchool) {
             $mine = app(Agenda::class)->forUser(Auth::user(), $school, 'personal', $from, $to);
-            $items = $mine->concat($items)->unique(fn ($i) => $i->title.'|'.$i->start->toIso8601String())->values();
+            $items = $mine->concat($items)->unique(fn ($i) => $i->identity())->values();
         }
 
         return collect(Agenda::byDay($items, $from, $to)[$from->toDateString()] ?? []);

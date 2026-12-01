@@ -110,7 +110,7 @@
                 @if ($key->isNotEmpty())
                     <div class="mb-4 space-y-2">
                         @foreach ($key as $a)
-                            <a href="{{ $this->mySchool && $a->school_id === $this->mySchool->id ? route('communication.show', $a) : route('public.announcement', $a) }}" @class(['flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition',
+                            <a href="{{ $this->myAnnouncements->contains('id', $a->id) ? route('communication.show', $a) : route('public.announcement', $a) }}" @class(['flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition',
                                 'border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-100' => $a->priority === \App\Enums\AnnouncementPriority::Urgent,
                                 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100' => $a->priority === \App\Enums\AnnouncementPriority::Important,
                                 'border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100' => $a->priority === \App\Enums\AnnouncementPriority::Normal])>

@@ -15,8 +15,8 @@ class ThemeController extends Controller
 {
     public function __invoke(Request $request): Response
     {
-        $theme = (string) $request->input('theme');
-        abort_unless(in_array($theme, Appearance::THEMES, true), 422);
+        $theme = $request->input('theme');
+        abort_unless(is_string($theme) && in_array($theme, Appearance::THEMES, true), 422);
 
         $user = $request->user();
         $prefs = $user->notification_prefs ?? [];

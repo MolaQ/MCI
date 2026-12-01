@@ -33,6 +33,8 @@ final class CalendarItem
         public readonly ?string $meta = null,
         public readonly bool $done = false,
         public readonly bool $alert = false,
+        /** The record behind the item ("event:12"): merges public and internal copies of it. */
+        public readonly ?string $source = null,
     ) {}
 
     public function tone(string $part = 'dot'): string
@@ -50,6 +52,12 @@ final class CalendarItem
     public function isOver(): bool
     {
         return $this->kind === 'event' && ! $this->allDay && ($this->end ?? $this->start->addHour())->isPast();
+    }
+
+    /** Identity across views: the source record when known, else what the item shows. */
+    public function identity(): string
+    {
+        return $this->source ?? $this->key();
     }
 
     public function key(): string

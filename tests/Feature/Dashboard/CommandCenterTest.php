@@ -175,6 +175,10 @@ it('adds what is meant for the signed-in person to the public front, as numbered
     expect($me->instance()->today->pluck('title')->all())->toBe(['Oddać dziennik', 'Narada', 'Dzień sportu'])
         ->and($me->instance()->monthDays[now()->toDateString()])->toHaveCount(3);
     $me->assertSee('data-day-count="3"', false)->assertSee('Twoje sprawy');
+
+    // Two different events with the same title and time stay two.
+    ccEvent('Dzień sportu', ['school_id' => $this->school->id]);
+    expect(Livewire::test(Home::class)->instance()->today->where('title', 'Dzień sportu'))->toHaveCount(2);
 });
 
 it('keeps filters in a side panel and counts the active ones', function () {
@@ -192,6 +196,7 @@ it('remembers the colour theme of a signed-in person', function () {
     $this->actingAs($teacher)->postJson(route('settings.theme'), ['theme' => 'dark'])->assertNoContent();
     expect($teacher->fresh()->notification_prefs['theme'])->toBe('dark');
     $this->actingAs($teacher)->postJson(route('settings.theme'), ['theme' => 'neon'])->assertStatus(422);
+    $this->actingAs($teacher)->postJson(route('settings.theme'), ['theme' => ['dark']])->assertStatus(422);
     $this->actingAs($teacher->fresh())->get(route('profile'))->assertSee('data-theme-switch', false)->assertSee("const saved = 'dark'", false);
 
     auth()->logout();
